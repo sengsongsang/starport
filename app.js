@@ -12,10 +12,11 @@ current=i;side.classList.remove('open')
 document.querySelectorAll('[data-i]').forEach(el=>el.classList.toggle('active',+el.dataset.i===i))
 $('#target').textContent=services[i][0]+' ▾'
 q.placeholder=i<2?'프롬프트를 입력하세요':i===2?'메일 검색어 또는 Gmail 검색식':'파일 이름 검색'
-$('#run').textContent=i<2?(endpoint?'전송 ↑':'복사'):'검색'
+const action=services[i][0]+(i<2?' 전송':' 검색')
+$('#run').title=action;$('#run').setAttribute('aria-label',action)
 out.textContent=''
 }
-const faces=[[925,381,202],[1008,166,92],[395,541,83],[1049,538,82]]
+const faces=[[925,381,202],[1008,166,92],[395,541,83],[595,305,143]]
 const verified=[false,false,false,false]
 function status(i,ok){
  verified[i]=ok
@@ -29,13 +30,13 @@ services.forEach(([name],i)=>{
  el.dataset.i=i
  el.innerHTML='<div class="face"></div>'+name+'<div class="dot" id="dot'+i+'"></div>'
  const style=el.firstChild.style
- style.backgroundImage='url('+(i?'starport-six-v2.png':'dev2.png')+')'
- style.backgroundSize=(i?2042:1672)*s+'px auto'
+ style.backgroundImage='url('+(i===3?'archive-meeting.png':i?'starport-six-v2.png':'dev2.png')+')'
+ style.backgroundSize=(i===3?2172:i?2042:1672)*s+'px auto'
  style.backgroundPosition=(17-x*s)+'px '+(17-y*s)+'px'
  el.onclick=()=>{select(i);if(i===2)mailPanel();else q.focus()}
  $('nav').append(el);status(i,false)
 })
-const rooms=[['대표실',null],['MUSE',1],['ChatGPT',0],['Gmail',2],['Google Drive',3],['창고',null]]
+const rooms=[['대표실',null],['MUSE',1],['ChatGPT',0],['Gmail',2],['Google Drive',3],['대회의실',null]]
 rooms.forEach(([name,id],position)=>{
  const room=document.createElement('button')
  room.style.backgroundPosition=([3.65,50,96.35][position%3])+'% '+(position>2?100:0)+'%'
@@ -48,8 +49,8 @@ rooms.forEach(([name,id],position)=>{
  room.style.setProperty('--c',services[id][2])
  room.onclick=()=>{select(id);if(id===2)mailPanel();else q.focus()}
  }else{
- room.title=position===0?'서비스 선택':'아카이브'
- room.onclick=()=>$(position===0?'#target':'#archive').click()
+ room.title=position===0?'서비스 선택':'대회의실'
+ room.onclick=()=>{if(position===0)return $('#target').click();show('대회의실');panel.textContent='현재 회의실이 비어 있습니다.'}
  }
  $('section').append(room)
 })
@@ -57,7 +58,7 @@ select(0)
 btn('#menu',()=>side.classList.add('open'))
 $('main').addEventListener('click',e=>{if(!e.target.closest('#menu'))side.classList.remove('open')})
 btn('#home',()=>{side.classList.remove('open');scrollTo(0,0)})
-btn('#example',()=>{q.value=services[current][4];q.focus()})
+btn('#example',()=>{q.value=services[current][4];resizeQuery();q.focus()})
 btn('#launch',()=>window.open(services[current][3],'_blank','noopener,noreferrer'))
 function show(title){side.classList.remove('open');$('h2').textContent=title;panel.replaceChildren();dlg.showModal()}
 btn('#closeBtn',()=>dlg.close())
@@ -88,16 +89,16 @@ status(i,r.ok&&!!tokens[i]);if(r.status===401)delete tokens[i]
 if(!r.ok)throw Error('Google 조회 실패 · 권한 및 API 설정을 확인하세요 ('+r.status+')')
 return r.json()}
 $('form').onsubmit=async e=>{
-e.preventDefault();let i=current,v=q.value.trim(),name=services[i][0],answer,action
+e.preventDefault();let i=current,draft=q.value,v=draft.trim(),name=services[i][0],answer,action
 if(!v)return q.focus()
 if(i<2)v=[prefs.common,prefs['rule'+i],v].filter(Boolean).join('\n\n')
 $('#run').disabled=true;out.textContent='처리 중…'
 try{
-if(i<2&&!endpoint){q.select();await navigator.clipboard.writeText(v);action='복사';answer='복사했습니다. 서비스 열기를 누른 뒤 붙여넣으세요.'}
-else if(i<2){
+if(i<2&&!endpoint){answer='AI 서버가 연결되지 않아 전송하지 않았습니다. 연결 설정에서 서버를 등록해 주세요.';return}
+if(i<2){
 let r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+password,'Content-Type':'application/json'},body:JSON.stringify({i,v})})
 if(!r.ok)throw Error('AI 서버 연결 또는 인증 실패 ('+r.status+')')
-answer=await r.text();status(i,!!answer&&!!endpoint);action='응답'}
+answer=await r.text();status(i,!!answer&&!!endpoint);action='응답';if(i===current&&q.value===draft){q.value='';resizeQuery()}}
 else if(!tokens[i]){
 let url=i===2?services[i][3]+'mail/u/0/#search/':services[i][3]+'drive/search?q='
 window.open(url+encodeURIComponent(v),'_blank','noopener,noreferrer');answer='새 탭에서 검색을 요청했습니다. 내부 조회는 연결 설정에서 인증하세요.';action='외부 검색 요청'}
@@ -109,7 +110,7 @@ else{
 let filter="trashed=false and name contains '"+v.replaceAll("\\","\\\\").replaceAll("'","\\'")+"'"
 answer=(await read('https://www.googleapis.com/drive/v3/files?pageSize=10&q='+encodeURIComponent(filter),i)).files.map(f=>f.name).join('\n');action='파일 검색'}
 log.unshift(new Date().toLocaleTimeString()+' · '+name+' · '+action)
-}catch(err){if(i<2&&endpoint||i>=2)status(i,false);answer=i<2&&!endpoint?'선택된 문구를 직접 복사하세요.':err.message}
+}catch(err){if(i<2&&endpoint||i>=2)status(i,false);answer=err.message}
 finally{if(i===current)out.textContent=answer||'검색 결과가 없습니다.';$('#run').disabled=false}
 }
 window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()})
@@ -160,7 +161,7 @@ function values(ids){return Object.fromEntries(ids.map(id=>[id,$('#'+id).value])
 const options=services.map(([n],i)=>'<option value="'+i+'">'+n+'</option>').join('')
 btn('#people',async()=>{
  await ready;show('인사관리')
- panel.innerHTML='<div class="row"><label>이름<input id="person"></label><label>직함 · 역할<input id="role"></label></div><label>인적사항<textarea id="bio" placeholder="소속, 연락처, 담당 업무 등"></textarea></label><label>공통 지침<textarea id="common" placeholder="예: 한국어로 간결하게 작성"></textarea></label><label>서비스별 지침<select id="which">'+options+'</select></label>'+services.map(([n],i)=>'<textarea id="rule'+i+'" aria-label="'+n+' 지침" placeholder="'+n+' 지침"></textarea>').join('')+'<p>인적사항은 자동 전송하지 않습니다. AI 전송·복사 시 공통 지침과 해당 AI 지침이 포함됩니다. Google 지침은 참고용입니다.</p>'+hint+'<button class="go" id="savePeople">전체 저장</button><p role="status" id="note"></p>'
+ panel.innerHTML='<div class="row"><label>이름<input id="person"></label><label>직함 · 역할<input id="role"></label></div><label>인적사항<textarea id="bio" placeholder="소속, 연락처, 담당 업무 등"></textarea></label><label>공통 지침<textarea id="common" placeholder="예: 한국어로 간결하게 작성"></textarea></label><label>서비스별 지침<select id="which">'+options+'</select></label>'+services.map(([n],i)=>'<textarea id="rule'+i+'" aria-label="'+n+' 지침" placeholder="'+n+' 지침"></textarea>').join('')+'<p>인적사항은 자동 전송하지 않습니다. AI 전송 시 공통 지침과 해당 AI 지침이 포함됩니다. Google 지침은 참고용입니다.</p>'+hint+'<button class="go" id="savePeople">전체 저장</button><p role="status" id="note"></p>'
  const ids=['person','role','bio','common','rule0','rule1','rule2','rule3']
  fill(ids)
  const choose=$('#which');choose.value=current
@@ -248,3 +249,8 @@ btn('#archive',async()=>{
  }
  refresh()
 })
+
+function resizeQuery(){q.style.height='46px';q.style.height=Math.min(94,Math.max(46,q.scrollHeight+2))+'px'}
+q.oninput=resizeQuery
+q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!$('#run').disabled)$('form').requestSubmit()}}
+window.addEventListener('resize',resizeQuery)
