@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s),btn=(s,f)=>$(s).onclick=f, services=[
 ['ChatGPT','✧','#77ebcf','https://chatgpt.com/','오늘 할 일을 우선순위별로 정리해 줘'],
-['Muse · Meta','∞','#c7a1ff','https://www.meta.ai/','신곡 콘셉트를 세 가지 제안해 줘'],
+['Muse · Meta','∞','#c7a1ff','https://muse.ai/','신곡 콘셉트를 세 가지 제안해 줘'],
 ['Gmail','✉','#ff998d','https://mail.google.com/','is:unread newer_than:7d'],
 ['Google Drive','△','#8fc6ff','https://drive.google.com/','회의록']]
 let current=0,log=[],tokens={},client='',endpoint='',password=''
