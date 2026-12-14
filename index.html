@@ -23,6 +23,8 @@ try{page=await unlock(field.value)}catch{
 field.value='';msg.textContent='PIN이 올바르지 않습니다.';field.focus()
 setTimeout(()=>button.disabled=false,900);return}
 field.value=''
-document.open();document.write(page.replace(/(\bsrc\s*=\s*["'](?:\.\/)?app\.js)(?:\?[^"']*)?(["'])/i, '$1?v=2684c48$2'));document.close()
+const appScript = /<script>\s*const \$=s=>document\.querySelector\(s\),btn=[\s\S]*?<\/script>/;
+page = page.replace(appScript, '<script src="./app.js?v=2684c48"><\/script>');
+document.open();document.write(page);document.close()
 }
 </script></html>
