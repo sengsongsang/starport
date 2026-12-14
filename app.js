@@ -15,18 +15,30 @@ q.placeholder=i<2?'프롬프트를 입력하세요':i===2?'메일 검색어 또�
 $('#run').textContent=i<2?(endpoint?'전송 ↑':'복사'):'검색'
 out.textContent=''
 }
-services.forEach(([name,symbol,color],i)=>{
-for(const dest of ['nav']){
-let el=document.createElement('button');el.dataset.i=i;el.style.setProperty('--c',color)
-let caption='<b>'+symbol+'</b> '+name
-el.innerHTML=dest==='nav'?caption:'<span>'+caption+'</span>'
-el.style.backgroundPosition=(i%2*100)+'% '+(i>1?100:0)+'%'
-el.onclick=()=>{select(i);q.focus({preventScroll:true})};$(dest).append(el)
-}})
+const faces=[[925,381,202],[1008,166,92],[395,541,83],[1049,538,82]]
+const verified=[false,false,false,false]
+function status(i,ok){
+ verified[i]=ok
+ const dot=$('#dot'+i)
+ dot.classList.toggle('on',ok)
+ dot.title=ok?'연결됨':'미연결 또는 확인 필요'
+ dot.parentElement.setAttribute('aria-label',services[i][0]+' · '+dot.title)
+}
+services.forEach(([name],i)=>{
+ const el=document.createElement('button'),[x,y,size]=faces[i],s=34/size
+ el.dataset.i=i
+ el.innerHTML='<div class="face"></div>'+name+'<div class="dot" id="dot'+i+'"></div>'
+ const style=el.firstChild.style
+ style.backgroundImage='url('+(i?'starport-six-v2.png':'dev2.png')+')'
+ style.backgroundSize=(i?2042:1672)*s+'px auto'
+ style.backgroundPosition=(17-x*s)+'px '+(17-y*s)+'px'
+ el.onclick=()=>{select(i);if(i===2)mailPanel();else q.focus()}
+ $('nav').append(el);status(i,false)
+})
 const rooms=[['대표실',null],['MUSE',1],['ChatGPT',0],['Gmail',2],['Google Drive',3],['창고',null]]
 rooms.forEach(([name,id],position)=>{
  const room=document.createElement('button')
- room.style.backgroundPosition=(position%3*50)+'% '+(position>2?100:0)+'%'
+ room.style.backgroundPosition=([3.65,50,96.35][position%3])+'% '+(position>2?100:0)+'%'
  if(position===2)room.className='developer'
  const label=document.createElement('span')
  label.textContent=name
@@ -34,10 +46,10 @@ rooms.forEach(([name,id],position)=>{
  if(id!==null){
  room.dataset.i=id
  room.style.setProperty('--c',services[id][2])
- room.onclick=()=>{select(id);q.focus()}
+ room.onclick=()=>{select(id);if(id===2)mailPanel();else q.focus()}
  }else{
- room.title=position===0?'서비스 선택':'작업 기록'
- room.onclick=()=>$(position===0?'#target':'#historyBtn').click()
+ room.title=position===0?'서비스 선택':'아카이브'
+ room.onclick=()=>$(position===0?'#target':'#archive').click()
  }
  $('section').append(room)
 })
@@ -50,38 +62,42 @@ btn('#launch',()=>window.open(services[current][3],'_blank','noopener,noreferrer
 function show(title){side.classList.remove('open');$('h2').textContent=title;panel.replaceChildren();dlg.showModal()}
 btn('#closeBtn',()=>dlg.close())
 btn('#target',()=>{show('서비스 선택');services.forEach(([name],i)=>{let el=document.createElement('button');el.textContent=name;el.onclick=()=>{select(i);dlg.close()};panel.append(el)})})
-btn('#historyBtn',()=>{show('작업 기록 · 현재 탭');let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
+btn('#historyBtn',()=>{show('피드 · 현재 탭');let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
 btn('#settings',()=>{
 show('연결 설정')
-panel.innerHTML='<p>현재 탭에서만 유지됩니다. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><input id="cid" placeholder="Google 웹 OAuth 클라이언트 ID"><button id="mail"></button><button id="drive"></button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
+panel.innerHTML='<p>인증은 현재 탭에서 유지됩니다. AI는 첫 응답 성공 후 초록색으로 표시됩니다. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><input id="cid" placeholder="Google 웹 OAuth 클라이언트 ID"><button id="mail"></button><button id="drive"></button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
 $('#cid').value=client;$('#url').value=endpoint;$('#pass').value=password
 for(let i of [2,3]){
-let el=$(i===2?'#mail':'#drive');el.textContent=services[i][0]+(tokens[i]?' 인증됨':' 연결')
+let el=$(i===2?'#mail':'#drive');el.textContent=services[i][0]+(verified[i]?' 연결됨':' 연결')
 el.onclick=()=>{
 client=$('#cid').value.trim()
 if(!client.endsWith('.apps.googleusercontent.com')||!window.google?.accounts)return $('#msg').textContent='HTTPS 사이트에서 Google 클라이언트 ID와 로그인 스크립트를 확인하세요.'
-google.accounts.oauth2.initTokenClient({client_id:client,include_granted_scopes:false,scope:'https://www.googleapis.com/auth/'+(i===2?'gmail.readonly':'drive.metadata.readonly'),callback:r=>{if(r.access_token){tokens[i]=r.access_token;el.textContent=services[i][0]+' 인증됨'}else $('#msg').textContent='인증 실패'}}).requestAccessToken()
+google.accounts.oauth2.initTokenClient({client_id:client,include_granted_scopes:false,scope:'https://www.googleapis.com/auth/'+(i===2?'gmail.readonly':'drive.metadata.readonly'),callback:r=>{if(r.access_token){const token=tokens[i]=r.access_token
+ status(i,false)
+ verifyGoogle(i).then(()=>{if(tokens[i]===token)el.textContent=services[i][0]+(verified[i]?' 연결됨':' 확인 필요')})
+ setTimeout(()=>{if(tokens[i]===token){delete tokens[i];status(i,false)}},Number(r.expires_in||3600)*1000)}else $('#msg').textContent='인증 실패'}}).requestAccessToken()
 }}
 btn('#save',()=>{let url=$('#url').value.trim();if(url&&(!/^https:\/\/[\w.-]+\/?$/.test(url)||!$('#pass').value))return $('#msg').textContent='HTTPS 서버 주소와 암호를 확인하세요.'
-client=$('#cid').value.trim();endpoint=url;password=$('#pass').value;select(current);dlg.close()})
-btn('#reset',()=>{tokens={};client=endpoint=password=q.value='';log=[];select(current);dlg.close()})
+client=$('#cid').value.trim();if(endpoint!==url||password!==$('#pass').value){status(0,false);status(1,false)}endpoint=url;password=$('#pass').value;select(current);dlg.close()})
+btn('#reset',()=>{verified.forEach((_,i)=>status(i,false));tokens={};client=endpoint=password=q.value='';log=[];select(current);dlg.close()})
 })
 if(location.protocol==='https:'){let g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';document.head.append(g)}
 async function read(url,i){
 let r=await fetch(url,{headers:{Authorization:'Bearer '+tokens[i]}})
-if(r.status===401)delete tokens[i]
+status(i,r.ok&&!!tokens[i]);if(r.status===401)delete tokens[i]
 if(!r.ok)throw Error('Google 조회 실패 · 권한 및 API 설정을 확인하세요 ('+r.status+')')
 return r.json()}
 $('form').onsubmit=async e=>{
 e.preventDefault();let i=current,v=q.value.trim(),name=services[i][0],answer,action
 if(!v)return q.focus()
+if(i<2)v=[prefs.common,prefs['rule'+i],v].filter(Boolean).join('\n\n')
 $('#run').disabled=true;out.textContent='처리 중…'
 try{
 if(i<2&&!endpoint){q.select();await navigator.clipboard.writeText(v);action='복사';answer='복사했습니다. 서비스 열기를 누른 뒤 붙여넣으세요.'}
 else if(i<2){
 let r=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+password,'Content-Type':'application/json'},body:JSON.stringify({i,v})})
 if(!r.ok)throw Error('AI 서버 연결 또는 인증 실패 ('+r.status+')')
-answer=await r.text();action='응답'}
+answer=await r.text();status(i,!!answer&&!!endpoint);action='응답'}
 else if(!tokens[i]){
 let url=i===2?services[i][3]+'mail/u/0/#search/':services[i][3]+'drive/search?q='
 window.open(url+encodeURIComponent(v),'_blank','noopener,noreferrer');answer='새 탭에서 검색을 요청했습니다. 내부 조회는 연결 설정에서 인증하세요.';action='외부 검색 요청'}
@@ -93,6 +109,142 @@ else{
 let filter="trashed=false and name contains '"+v.replaceAll("\\","\\\\").replaceAll("'","\\'")+"'"
 answer=(await read('https://www.googleapis.com/drive/v3/files?pageSize=10&q='+encodeURIComponent(filter),i)).files.map(f=>f.name).join('\n');action='파일 검색'}
 log.unshift(new Date().toLocaleTimeString()+' · '+name+' · '+action)
-}catch(err){answer=i<2&&!endpoint?'선택된 문구를 직접 복사하세요.':err.message}
+}catch(err){if(i<2&&endpoint||i>=2)status(i,false);answer=i<2&&!endpoint?'선택된 문구를 직접 복사하세요.':err.message}
 finally{if(i===current)out.textContent=answer||'검색 결과가 없습니다.';$('#run').disabled=false}
 }
+window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()})
+
+// Private records stay in this browser.
+let prefs={},vaultReady=false
+const key=window.starportKey
+delete window.starportKey
+const encode=new TextEncoder(),decode=new TextDecoder()
+async function seal(data){
+ const iv=crypto.getRandomValues(new Uint8Array(12))
+ const bytes=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,data))
+ return new Blob([iv,bytes])
+}
+async function openRecord(blob){
+ const data=new Uint8Array(await blob.arrayBuffer())
+ return crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12)},key,data.slice(12))
+}
+const db=new Promise((resolve,reject)=>{
+ const req=indexedDB.open('starport-office',1)
+ req.onupgradeneeded=()=>req.result.createObjectStore('vault')
+ req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)
+})
+async function record(method,...args){
+ const database=await db
+ return new Promise((resolve,reject)=>{
+ const tx=database.transaction('vault','readwrite'),r=tx.objectStore('vault')[method](...args)
+ tx.oncomplete=()=>resolve(r.result);tx.onabort=()=>reject(tx.error)
+ })
+}
+const ready=(async()=>{try{
+ const data=await record('get','preferences')
+ if(data)prefs=JSON.parse(decode.decode(await openRecord(data)))
+ vaultReady=true
+}catch{console.warn('저장소를 열 수 없습니다.')}})()
+const hint='<p>이 브라우저에만 암호화해 저장됩니다. 사이트 데이터를 지우면 삭제됩니다.</p>'
+function note(text){if($('#note'))$('#note').textContent=text}
+async function persist(update){
+ try{
+ if(!vaultReady)throw Error()
+ const next={...prefs,...update}
+ await record('put',await seal(encode.encode(JSON.stringify(next))),'preferences')
+ prefs=next;note('저장했습니다.');return true
+ }catch{note('저장하지 못했습니다. 브라우저 저장 권한과 용량을 확인하세요.');return false}
+}
+function fill(ids){for(const id of ids)$('#'+id).value=prefs[id]||''}
+function values(ids){return Object.fromEntries(ids.map(id=>[id,$('#'+id).value]))}
+const options=services.map(([n],i)=>'<option value="'+i+'">'+n+'</option>').join('')
+btn('#people',async()=>{
+ await ready;show('인사관리')
+ panel.innerHTML='<div class="row"><label>이름<input id="person"></label><label>직함 · 역할<input id="role"></label></div><label>인적사항<textarea id="bio" placeholder="소속, 연락처, 담당 업무 등"></textarea></label><label>공통 지침<textarea id="common" placeholder="예: 한국어로 간결하게 작성"></textarea></label><label>서비스별 지침<select id="which">'+options+'</select></label>'+services.map(([n],i)=>'<textarea id="rule'+i+'" aria-label="'+n+' 지침" placeholder="'+n+' 지침"></textarea>').join('')+'<p>인적사항은 자동 전송하지 않습니다. AI 전송·복사 시 공통 지침과 해당 AI 지침이 포함됩니다. Google 지침은 참고용입니다.</p>'+hint+'<button class="go" id="savePeople">전체 저장</button><p role="status" id="note"></p>'
+ const ids=['person','role','bio','common','rule0','rule1','rule2','rule3']
+ fill(ids)
+ const choose=$('#which');choose.value=current
+ choose.onchange=()=>services.forEach((_,i)=>$('#rule'+i).style.display=i===+choose.value?'block':'none')
+ choose.onchange();btn('#savePeople',()=>persist(values(ids)))
+})
+const gmailURL='https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX?fields=messagesUnread'
+const driveURL='https://www.googleapis.com/drive/v3/about?fields=storageQuota'
+async function verifyGoogle(i){
+ const token=tokens[i]
+ if(!token)return
+ try{const data=await read(i===2?gmailURL:driveURL,i);if(tokens[i]===token)return data}
+ catch{if(tokens[i]===token)status(i,false)}
+}
+async function stats(){
+ const a=$('#unread'),b=$('#quota')
+ await Promise.all([2,3].map(async i=>{
+ const dest=i===2?a:b
+ if(!tokens[i]){dest.textContent=i===2?'Gmail 연결 필요':'Drive 연결 필요';return}
+ dest.textContent='조회 중…'
+ const data=await verifyGoogle(i)
+ if(!data){dest.textContent='연결 확인 필요';return}
+ const gb=n=>(Number(n)/1073741824).toFixed(1)+' GB'
+ if(i===2)dest.textContent=(data.messagesUnread??0).toLocaleString()+'건'
+ else{const quota=data.storageQuota||{};dest.textContent=quota.usage==null?'정보 없음':gb(quota.usage)+(quota.limit?' / '+gb(quota.limit):' 사용')}
+ }))
+}
+async function mailPanel(){
+ await ready;show('Gmail')
+ panel.innerHTML='<div class="row"><div class="metric">받은편지함 · 읽지 않음<output id="unread"></output></div><div class="metric">Google 전체 저장용량<output id="quota"></output></div></div><div class="row"><button id="refresh">새로고침</button><button id="connect">연결 설정</button><button id="search">메일 검색</button></div><label>이메일 양식<select id="template"><option value="0">일반</option><option value="1">업무 요청</option><option value="2">회신</option><option value="3">직접 작성</option></select></label><div class="row"><label>말투<select id="tone"><option>정중하게</option><option>간결하게</option><option>친근하게</option></select></label><label>제목 접두어<input id="prefix"></label></div><label>본문<textarea rows="4" id="bodyText"></textarea></label><label>서명<input id="signature"></label><label>작성 규칙<textarea id="rules" placeholder="예: 일정과 요청 사항을 먼저 쓰기"></textarea></label><p id="reference"></p><div class="row"><button class="go" id="saveMail">양식 저장</button><button id="compose">Gmail 초안 열기 ↗</button></div><p id="note" role="status"></p>'+hint
+ stats();btn('#refresh',stats);btn('#connect',()=>$('#settings').click());btn('#search',()=>{dlg.close();q.focus()})
+ const fields=['tone','prefix','bodyText','signature','rules'],picker=$('#template')
+ const drafts=[['','안녕하세요.\n\n\n감사합니다.'],['[요청] ','안녕하세요.\n\n요청 사항\n희망 일정\n\n감사합니다.'],['Re: ','안녕하세요.\n보내주신 내용 확인했습니다.\n\n감사합니다.'],['','']].map(([prefix,bodyText],i)=>prefs['mail'+i]||{prefix,bodyText,tone:'정중하게'})
+ let n=prefs.lastMail||0;picker.value=n
+ function render(){for(const id of fields)$('#'+id).value=drafts[n][id]||''}
+ render();picker.onchange=()=>{drafts[n]=values(fields);n=+picker.value;render();note('')}
+ $('#reference').textContent=[prefs.common,prefs.rule2,'말투와 규칙은 작성 참고용이며 초안에는 본문과 서명만 들어갑니다.'].filter(Boolean).join('\n')
+ btn('#saveMail',()=>persist({['mail'+n]:values(fields),lastMail:n}))
+ btn('#compose',()=>{const f=values(fields);window.open('https://mail.google.com/mail/?view=cm&fs=1&'+new URLSearchParams({su:f.prefix,body:[f.bodyText,f.signature].filter(Boolean).join('\n\n')}),'_blank','noopener,noreferrer')})
+}
+btn('#calendar',()=>{
+ show('캘린더')
+ const now=new Date(),month=new Date(now.getFullYear(),now.getMonth(),1)
+ panel.innerHTML='<div class="row"><button id="prev">‹ 이전</button><output id="month"></output><button id="next">다음 ›</button></div><div class="days"></div><button id="today">오늘</button><p>Google Calendar 연동 예정 · 현재 기기 날짜 기준</p>'
+ function render(){
+ const y=month.getFullYear(),m=month.getMonth()
+ $('#month').textContent=y+'년 '+(m+1)+'월'
+ $('.days').innerHTML=Array.from('일월화수목금토',v=>'<div>'+v+'</div>').join('')+'<div></div>'.repeat(month.getDay())+Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>'<div class="'+(new Date(y,m,i+1).toDateString()===now.toDateString()?'today':'')+'">'+(i+1)+'</div>').join('')
+ }
+ btn('#prev',()=>{month.setMonth(month.getMonth()-1);render()})
+ btn('#next',()=>{month.setMonth(month.getMonth()+1);render()})
+ btn('#today',()=>{month.setFullYear(now.getFullYear(),now.getMonth(),1);render()});render()
+})
+async function archiveFile(file){
+ const info=encode.encode(JSON.stringify({name:file.name,type:file.type}))
+ await record('put',await seal(await new Blob([info,'\n',file]).arrayBuffer()),'file-'+Date.now()+'-'+crypto.randomUUID())
+}
+async function getFile(id){
+ const raw=new Uint8Array(await openRecord(await record('get',id))),idx=raw.indexOf(10)
+ const meta=JSON.parse(decode.decode(raw.slice(0,idx)))
+ return new File([raw.slice(idx+1)],meta.name,{type:meta.type})
+}
+btn('#archive',async()=>{
+ show('아카이브')
+ panel.innerHTML='<p>PDF, Excel, JPG, PNG 파일을 보관합니다. 생성 파일 자동 저장은 파일 생성 기능과 함께 연결할 예정입니다.</p><label>파일 추가<input id="upload" type="file" multiple accept=".pdf,.xls,.xlsx,.jpg,.jpeg,.png"></label><p id="note" role="status"></p><div id="files"></div>'+hint
+ const list=$('#files')
+ async function refresh(){
+ list.replaceChildren()
+ try{
+ const ids=(await record('getAllKeys')).filter(k=>k.startsWith('file-')).reverse()
+ if(!ids.length)list.textContent='보관된 파일이 없습니다.'
+ for(const id of ids){
+ const file=await getFile(id),row=document.createElement('div'),download=document.createElement('button'),del=document.createElement('button')
+ row.className='row';download.textContent='↓ '+file.name+' · '+Math.ceil(file.size/1024)+' KB'
+ download.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+ del.textContent='삭제';del.style.flex='none';del.onclick=async()=>{if(confirm(file.name+' 파일을 아카이브에서 삭제할까요?')){await record('delete',id);refresh()}}
+ row.append(download,del);list.append(row)
+ }
+ }catch{note('파일을 읽을 수 없습니다. 저장 권한을 확인하세요.')}
+ }
+ $('#upload').onchange=async function(){
+ try{for(const file of this.files){if(!/\.(pdf|xlsx?|jpe?g|png)$/i.test(file.name))throw Error();await archiveFile(file)}note('저장했습니다.')}
+ catch{note('파일 형식과 브라우저 여유 공간을 확인하세요.')}
+ this.value='';refresh()
+ }
+ refresh()
+})
