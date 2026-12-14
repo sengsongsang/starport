@@ -67,8 +67,10 @@ btn('#historyBtn',()=>{show('피드 · 현재 탭');let el=document.createElemen
 btn('#settings',()=>{
 show('연결 설정')
 panel.innerHTML='<p>인증은 현재 탭에서 유지됩니다. AI는 첫 응답 성공 후 초록색으로 표시됩니다. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><input id="cid" placeholder="Google 웹 OAuth 클라이언트 ID"><button id="mail"></button><button id="drive"></button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
-$('#cid').value=client;$('#url').value=endpoint;$('#pass').value=password
-for(let i of [2,3]){
+$('#cid').value=client||prefs.googleId||'';$('#url').value=endpoint;$('#pass').value=password
+$('#mail').textContent='Gmail 계정 설정'
+btn('#mail',()=>{client=$('#cid').value.trim();select(2);mailPanel()})
+for(let i of [3]){
 let el=$(i===2?'#mail':'#drive');el.textContent=services[i][0]+(verified[i]?' 연결됨':' 연결')
 el.onclick=()=>{
 client=$('#cid').value.trim()
@@ -80,12 +82,12 @@ google.accounts.oauth2.initTokenClient({client_id:client,include_granted_scopes:
 }}
 btn('#save',()=>{let url=$('#url').value.trim();if(url&&(!/^https:\/\/[\w.-]+\/?$/.test(url)||!$('#pass').value))return $('#msg').textContent='HTTPS 서버 주소와 암호를 확인하세요.'
 client=$('#cid').value.trim();if(endpoint!==url||password!==$('#pass').value){status(0,false);status(1,false)}endpoint=url;password=$('#pass').value;select(current);dlg.close()})
-btn('#reset',()=>{verified.forEach((_,i)=>status(i,false));tokens={};client=endpoint=password=q.value='';log=[];select(current);dlg.close()})
+btn('#reset',()=>{verified.forEach((_,i)=>status(i,false));mailGeneration++;mailAccount='';tokens={};client=endpoint=password=q.value='';log=[];select(current);dlg.close()})
 })
 if(location.protocol==='https:'){let g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';document.head.append(g)}
 async function read(url,i){
 let r=await fetch(url,{headers:{Authorization:'Bearer '+tokens[i]}})
-status(i,r.ok&&!!tokens[i]);if(r.status===401)delete tokens[i]
+status(i,r.ok&&!!tokens[i]);if(r.status===401){delete tokens[i];if(i===2)mailAccount=''}
 if(!r.ok)throw Error('Google 조회 실패 · 권한 및 API 설정을 확인하세요 ('+r.status+')')
 return r.json()}
 $('form').onsubmit=async e=>{
@@ -189,10 +191,54 @@ async function stats(){
  else{const quota=data.storageQuota||{};dest.textContent=quota.usage==null?'정보 없음':gb(quota.usage)+(quota.limit?' / '+gb(quota.limit):' 사용')}
  }))
 }
+let mailAccount='',mailGeneration=0
+function setupMail(){
+ const email=$('#mailAddress'),id=$('#webId'),msg=$('#mailStatus'),start=$('#authorize'),config=$('#googleConfig')
+ email.value=mailAccount||prefs.mailAddress||''
+ id.value=client||prefs.googleId||''
+ config.open=!id.value
+ msg.textContent=tokens[2]&&mailAccount?'연결된 계정 · '+mailAccount:'Google 로그인 후 읽기 권한을 승인하세요.'
+ $('#detach').hidden=!tokens[2]
+ btn('#detach',async()=>{
+ mailGeneration++;delete tokens[2];mailAccount='';status(2,false);email.value=''
+ $('#detach').hidden=true;msg.textContent='현재 탭에서 연결을 해제했습니다.'
+ await persist({mailAddress:''});stats()
+ })
+ start.onclick=()=>{
+ const address=email.value.trim().toLowerCase(),cid=id.value.trim()
+ if(!address||!email.checkValidity()){msg.textContent='올바른 Google 계정 기본 이메일 주소를 입력하세요.';email.focus();return}
+ if(!/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(cid)){config.open=true;msg.textContent='최초 설정에서 웹 클라이언트 ID를 입력하세요.';id.focus();return}
+ if(!window.google?.accounts?.oauth2){msg.textContent='Google 로그인 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.';return}
+ const generation=++mailGeneration
+ start.disabled=true;msg.textContent='Google 인증을 기다리고 있습니다.'
+ const fail=text=>{start.disabled=false;msg.textContent=text+(mailAccount?' · 기존 연결 '+mailAccount+' 유지':'')}
+ try{
+ google.accounts.oauth2.initTokenClient({client_id:cid,login_hint:address,prompt:'',include_granted_scopes:false,scope:'https://www.googleapis.com/auth/gmail.readonly',
+ error_callback:()=>fail('로그인 창이 닫혔거나 차단되었습니다.'),
+ callback:async r=>{
+ if(generation!==mailGeneration)return
+ if(!r.access_token)return fail('인증이 취소되었거나 권한이 없습니다.')
+ try{
+ const token=r.access_token
+ const response=await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress',{headers:{Authorization:'Bearer '+token}})
+ if(!response.ok)return fail('Gmail API 활성화와 읽기 권한을 확인하세요.')
+ const account=(await response.json()).emailAddress
+ if(generation!==mailGeneration)return
+ if(account?.toLowerCase()!==address)return fail('선택한 Google 계정이 다릅니다. 기본 이메일 주소를 확인하세요.')
+ tokens[2]=token;client=cid;mailAccount=account;status(2,true);start.disabled=false;email.value=account
+ msg.textContent='연결된 계정 · '+account
+ if($('#mailStatus')===msg){$('#detach').hidden=false;stats()}
+ setTimeout(()=>{if(tokens[2]===token){delete tokens[2];mailAccount='';status(2,false);if($('#mailStatus')){$('#mailStatus').textContent='인증이 만료되었습니다. 다시 연결하세요.';$('#detach').hidden=true;stats()}}},Number(r.expires_in||3600)*1000)
+ await persist({googleId:cid,mailAddress:account})
+ }catch{fail('계정을 확인하지 못했습니다. 다시 시도하세요.')}
+ }}).requestAccessToken()
+ }catch{fail('로그인 창을 열지 못했습니다.')}
+ }
+}
 async function mailPanel(){
  await ready;show('Gmail')
- panel.innerHTML='<div class="row"><div class="metric">받은편지함 · 읽지 않음<output id="unread"></output></div><div class="metric">Google 전체 저장용량<output id="quota"></output></div></div><div class="row"><button id="refresh">새로고침</button><button id="connect">연결 설정</button><button id="search">메일 검색</button></div><label>이메일 양식<select id="template"><option value="0">일반</option><option value="1">업무 요청</option><option value="2">회신</option><option value="3">직접 작성</option></select></label><div class="row"><label>말투<select id="tone"><option>정중하게</option><option>간결하게</option><option>친근하게</option></select></label><label>제목 접두어<input id="prefix"></label></div><label>본문<textarea rows="4" id="bodyText"></textarea></label><label>서명<input id="signature"></label><label>작성 규칙<textarea id="rules" placeholder="예: 일정과 요청 사항을 먼저 쓰기"></textarea></label><p id="reference"></p><div class="row"><button class="go" id="saveMail">양식 저장</button><button id="compose">Gmail 초안 열기 ↗</button></div><p id="note" role="status"></p>'+hint
- stats();btn('#refresh',stats);btn('#connect',()=>$('#settings').click());btn('#search',()=>{dlg.close();q.focus()})
+ panel.innerHTML='<label>연결할 Gmail 주소<input id="mailAddress" type="email" placeholder="name@gmail.com" required autocomplete="email"></label><div class="row"><button class="go" id="authorize">Google로 연결</button><button id="detach">연결 해제</button></div><p role="status" id="mailStatus"></p><details id="googleConfig"><summary>최초 설정 · Google OAuth</summary><a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">1. Google Cloud에서 Gmail API 사용 설정 ↗</a>2. Google Auth Platform에서 앱 이름과 지원 이메일을 등록하고 대상에 테스트 사용자를 추가하세요.<a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">3. 웹 애플리케이션 클라이언트 만들기 ↗</a>승인된 JavaScript 원본<br>https://sengsongsang.github.io<label>웹 클라이언트 ID<input id="webId" placeholder="…apps.googleusercontent.com"></label>비밀번호나 클라이언트 보안 비밀번호는 입력하지 마세요. 인증에 성공하면 주소와 ID만 이 브라우저에 기억합니다.</details><div class="row"><div class="metric">받은편지함 · 읽지 않음<output id="unread"></output></div><div class="metric">Google 전체 저장용량<output id="quota"></output></div></div><div class="row"><button id="refresh">새로고침</button><button id="connect">연결 설정</button><button id="search">메일 검색</button></div><label>이메일 양식<select id="template"><option value="0">일반</option><option value="1">업무 요청</option><option value="2">회신</option><option value="3">직접 작성</option></select></label><div class="row"><label>말투<select id="tone"><option>정중하게</option><option>간결하게</option><option>친근하게</option></select></label><label>제목 접두어<input id="prefix"></label></div><label>본문<textarea rows="4" id="bodyText"></textarea></label><label>서명<input id="signature"></label><label>작성 규칙<textarea id="rules" placeholder="예: 일정과 요청 사항을 먼저 쓰기"></textarea></label><p id="reference"></p><div class="row"><button class="go" id="saveMail">양식 저장</button><button id="compose">Gmail 초안 열기 ↗</button></div><p id="note" role="status"></p>'+hint
+ setupMail();stats();btn('#refresh',stats);btn('#connect',()=>$('#settings').click());btn('#search',()=>{dlg.close();q.focus()})
  const fields=['tone','prefix','bodyText','signature','rules'],picker=$('#template')
  const drafts=[['','안녕하세요.\n\n\n감사합니다.'],['[요청] ','안녕하세요.\n\n요청 사항\n희망 일정\n\n감사합니다.'],['Re: ','안녕하세요.\n보내주신 내용 확인했습니다.\n\n감사합니다.'],['','']].map(([prefix,bodyText],i)=>prefs['mail'+i]||{prefix,bodyText,tone:'정중하게'})
  let n=prefs.lastMail||0;picker.value=n
@@ -200,7 +246,7 @@ async function mailPanel(){
  render();picker.onchange=()=>{drafts[n]=values(fields);n=+picker.value;render();note('')}
  $('#reference').textContent=[prefs.common,prefs.rule2,'말투와 규칙은 작성 참고용이며 초안에는 본문과 서명만 들어갑니다.'].filter(Boolean).join('\n')
  btn('#saveMail',()=>persist({['mail'+n]:values(fields),lastMail:n}))
- btn('#compose',()=>{const f=values(fields);window.open('https://mail.google.com/mail/?view=cm&fs=1&'+new URLSearchParams({su:f.prefix,body:[f.bodyText,f.signature].filter(Boolean).join('\n\n')}),'_blank','noopener,noreferrer')})
+ btn('#compose',()=>{const f=values(fields);window.open('https://mail.google.com/mail/?view=cm&fs=1&'+new URLSearchParams({...(mailAccount?{authuser:mailAccount}:{}),su:f.prefix,body:[f.bodyText,f.signature].filter(Boolean).join('\n\n')}),'_blank','noopener,noreferrer')})
 }
 btn('#calendar',()=>{
  show('캘린더')
