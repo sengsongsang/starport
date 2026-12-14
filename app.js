@@ -16,13 +16,31 @@ $('#run').textContent=i<2?(endpoint?'전송 ↑':'복사'):'검색'
 out.textContent=''
 }
 services.forEach(([name,symbol,color],i)=>{
-for(const dest of ['nav','section']){
+for(const dest of ['nav']){
 let el=document.createElement('button');el.dataset.i=i;el.style.setProperty('--c',color)
 let caption='<b>'+symbol+'</b> '+name
 el.innerHTML=dest==='nav'?caption:'<span>'+caption+'</span>'
 el.style.backgroundPosition=(i%2*100)+'% '+(i>1?100:0)+'%'
 el.onclick=()=>{select(i);q.focus({preventScroll:true})};$(dest).append(el)
 }})
+const rooms=[['대표실',null],['MUSE',1],['ChatGPT',0],['Gmail',2],['Google Drive',3],['창고',null]]
+rooms.forEach(([name,id],position)=>{
+ const room=document.createElement('button')
+ room.style.backgroundPosition=(position%3*50)+'% '+(position>2?100:0)+'%'
+ if(position===2)room.className='developer'
+ const label=document.createElement('span')
+ label.textContent=name
+ room.append(label)
+ if(id!==null){
+ room.dataset.i=id
+ room.style.setProperty('--c',services[id][2])
+ room.onclick=()=>{select(id);q.focus()}
+ }else{
+ room.title=position===0?'서비스 선택':'작업 기록'
+ room.onclick=()=>$(position===0?'#target':'#historyBtn').click()
+ }
+ $('section').append(room)
+})
 select(0)
 btn('#menu',()=>side.classList.add('open'))
 $('main').addEventListener('click',e=>{if(!e.target.closest('#menu'))side.classList.remove('open')})
