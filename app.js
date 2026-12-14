@@ -68,13 +68,35 @@ btn('#settings',()=>{
 show('연결 설정')
 panel.innerHTML='<p>인증은 현재 탭에서 유지됩니다. AI는 첫 응답 성공 후 초록색으로 표시됩니다. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
 $('#url').value=endpoint;$('#pass').value=password
+const sync=document.createElement('div')
+sync.innerHTML='<label>Google 동기화 서버<input id="syncUrl" type="url" placeholder="https://…workers.dev"></label><label>동기화 접속 암호<input id="syncPass" type="password" autocomplete="current-password"></label><button id="syncLogin">동기화 열기</button><p id="syncMsg" role="status"></p>'
+panel.append(sync)
+$('#syncUrl').value=syncOrigin
+btn('#syncLogin',async()=>{
+ const msg=$('#syncMsg')
+ try {
+  const url=new URL($('#syncUrl').value.trim())
+  const secret=$('#syncPass').value
+  if(url.protocol!=='https:'||url.username||url.password||!url.hostname.endsWith('.workers.dev')||secret.length<32) throw new Error('Worker 주소와 접속 암호를 확인해 주세요.')
+  syncOrigin=url.origin
+  syncSecret=secret
+  await restoreGoogle()
+  localStorage.setItem(syncOriginKey,syncOrigin)
+  $('#syncPass').value=''
+  msg.textContent='동기화 서버 연결됨'
+ }catch(error){syncSecret='';clearGoogle();msg.textContent=error.message}
+})
 btn('#mail',()=>mailPanel(true))
 btn('#save',()=>{let url=$('#url').value.trim();if(url&&(!/^https:\/\/[\w.-]+\/?$/.test(url)||!$('#pass').value))return $('#msg').textContent='HTTPS 서버 주소와 암호를 확인하세요.'
 if(endpoint!==url||password!==$('#pass').value){status(0,false);status(1,false)}endpoint=url;password=$('#pass').value;select(current);dlg.close()})
-btn('#reset',()=>{verified.forEach((_,i)=>status(i,false));clearGoogle();client=endpoint=password=q.value='';log=[];select(current);dlg.close()})
+btn('#reset',()=>{verified.forEach((_,i)=>status(i,false));clearGoogle();syncSecret='';client=endpoint=password=q.value='';log=[];select(current);dlg.close()})
 })
 if(location.protocol==='https:'){let g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';document.head.append(g)}
 async function read(url,i){
+if(tokens[i]==='server'){
+ try{const data=await googleSync({action:'read',service:i,target:url});status(i,true);return data}
+ catch(error){status(i,false);throw error}
+}
 const token=tokens[i]
 let r=await fetch(url,{headers:{Authorization:'Bearer '+token}})
 if(tokens[i]!==token)throw Error('계정이 변경됐습니다.')
@@ -209,6 +231,7 @@ function setupCalendar(){
  const start=$('#authCal'),msg=$('#calStatus')
  if(!start)return
  summaryGoogle()
+ if(bindGoogleSync('calendar',start,$('#offCal'),msg))return
  btn('#offCal',()=>{clearGoogle('calendar');summaryGoogle();start.disabled=false})
  start.onclick=()=>{
  const generation=++calendarGeneration
@@ -246,6 +269,7 @@ function setupMail(){
  id.value=googleClient
  $('#googleConfig').open=false
  summaryGoogle()
+ if(bindGoogleSync('mail',start,$('#detach'),msg))return
  btn('#detach',async()=>{
  clearGoogle('mail');email.value='';summaryGoogle();start.disabled=false
  await persist({mailAddress:''});msg.textContent='현재 탭에서 연결 해제됨 · Google 계정의 앱 권한은 별도로 관리하세요.'
@@ -310,7 +334,7 @@ btn('#handoff',async()=>{
 async function mailPanel(only=false){
  await ready;show(only?'Google 통합 연결':'Gmail')
  panel.innerHTML='<label>Google 계정 · 선택 입력<input id="mailAddress" type="email" placeholder="name@gmail.com" autocomplete="email"></label><div class="scope"><label><input type="checkbox" checked id="scope0">Gmail</label><label><input type="checkbox" checked id="scope1">Drive 목록</label></div><div class="row"><button class="go" id="authorize">Gmail·Drive 연결</button><button id="detach">연결 해제</button></div><p role="status" id="mailStatus"></p><details id="googleConfig" hidden><input id="webId"></details><div class="row"><div class="metric">받은편지함 · 읽지 않음<output id="unread"></output></div><div class="metric">Google 전체 저장용량<output id="quota"></output></div></div><div class="row"><button id="refresh">새로고침</button><button id="connect">연결 설정</button><button id="search">메일 검색</button></div><label>이메일 양식<select id="template"><option value="0">일반</option><option value="1">업무 요청</option><option value="2">회신</option><option value="3">직접 작성</option></select></label><div class="row"><label>말투<select id="tone"><option>정중하게</option><option>간결하게</option><option>친근하게</option></select></label><label>제목 접두어<input id="prefix"></label></div><label>본문<textarea rows="4" id="bodyText"></textarea></label><label>서명<input id="signature"></label><label>작성 규칙<textarea id="rules" placeholder="예: 일정과 요청 사항을 먼저 쓰기"></textarea></label><p id="reference"></p><div class="row"><button class="go" id="saveMail">양식 저장</button><button id="compose">Gmail 초안 열기 ↗</button></div><p id="note" role="status"></p>'+hint
- if(only){panel.innerHTML='<div class="row"><a target="_blank" rel="noopener" href="https://mail.google.com/">Gmail ↗</a><a target="_blank" rel="noopener" href="https://drive.google.com/">Drive ↗</a><a target="_blank" rel="noopener" href="https://calendar.google.com/">Calendar ↗</a></div><p>메일·파일 계정과 일정 계정을 각각 연결하세요.</p>'+panel.innerHTML.split('</details>')[0]+'</details>'+calButtons+'<p>메일 읽기, 파일 목록, 일정 조회만 요청합니다. 새로고침하면 다시 인증해야 합니다.</p><p id="note"></p>';setupMail();return}
+ if(only){panel.innerHTML='<div class="row"><a target="_blank" rel="noopener" href="https://mail.google.com/">Gmail ↗</a><a target="_blank" rel="noopener" href="https://drive.google.com/">Drive ↗</a><a target="_blank" rel="noopener" href="https://calendar.google.com/">Calendar ↗</a></div><p>메일·파일 계정과 일정 계정을 각각 연결하세요.</p>'+panel.innerHTML.split('</details>')[0]+'</details>'+calButtons+'<p>메일 읽기, 파일 목록, 일정 조회만 요청합니다. 동기화 서버를 사용하면 저장된 연결을 불러올 수 있습니다.</p><p id="note"></p>';setupMail();return}
  setupMail();stats();btn('#refresh',stats);btn('#connect',()=>$('#settings').click());btn('#search',()=>{dlg.close();q.focus()})
  const fields=['tone','prefix','bodyText','signature','rules'],picker=$('#template')
  const drafts=[['','안녕하세요.\n\n\n감사합니다.'],['[요청] ','안녕하세요.\n\n요청 사항\n희망 일정\n\n감사합니다.'],['Re: ','안녕하세요.\n보내주신 내용 확인했습니다.\n\n감사합니다.'],['','']].map(([prefix,bodyText],i)=>prefs['mail'+i]||{prefix,bodyText,tone:'정중하게'})
@@ -378,7 +402,66 @@ q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229
 window.addEventListener('resize',resizeQuery)
 
 
+const syncOriginKey = 'starport-google-sync-origin'
+let syncOrigin = localStorage.getItem(syncOriginKey) || 'https://starport-google-sync.borntobecoolness.workers.dev'
+let syncSecret = ''
+let syncGeneration = 0
 
+async function googleSync(payload) {
+ const response = await fetch(syncOrigin, {
+  method:'POST', redirect:'error',
+  headers:{Authorization:'Bearer '+syncSecret,'Content-Type':'application/json'},
+  body:JSON.stringify(payload)
+ })
+ if(!response.ok) throw new Error('Google 동기화 요청 실패 ('+response.status+')')
+ return response.json()
+}
+
+async function restoreGoogle() {
+ const generation = ++syncGeneration
+ const links = await googleSync({action:'status'})
+ if(generation !== syncGeneration) return
+ clearGoogle()
+ for(const {slot,email} of links) {
+  if(slot==='mail') {
+   mailAccount=email
+   tokens[2]=tokens[3]='server'
+  }
+  if(slot==='calendar') {
+   calendarAccount=email
+   tokens[4]='server'
+  }
+ }
+ await Promise.allSettled([verifyGoogle(2),verifyGoogle(3),tokens[4] && read(calRoot+'?maxResults=1',4)])
+ if(generation===syncGeneration) summaryGoogle()
+}
+
+function bindGoogleSync(slot,start,stop,message) {
+ if(!syncSecret) return false
+ const report = error => {message.textContent=error.message}
+ start.onclick=async()=>{
+  const popup=window.open('about:blank','_blank')
+  if(!popup) return report(new Error('Google 로그인 팝업을 허용해 주세요.'))
+  popup.opener=null
+  start.disabled=true
+  try {
+   const {url}=await googleSync({action:'connect',slot})
+   if(new URL(url).origin!=='https://accounts.google.com') throw new Error('Google 로그인 주소를 확인해 주세요.')
+   popup.location.replace(url)
+   message.textContent='Google 승인 후 연결 확인을 눌러 주세요.'
+  } catch(error) {popup.close();report(error)}
+  finally {start.disabled=false}
+ }
+ stop.onclick=async()=>{
+  try {await googleSync({action:'disconnect',slot});await restoreGoogle()}
+  catch(error){report(error)}
+ }
+ const refresh=document.createElement('button')
+ refresh.textContent='연결 확인'
+ refresh.onclick=()=>restoreGoogle().then(()=>{if($('#unread'))return stats()}).catch(report)
+ message.after(refresh)
+ return true
+}
 function installSidebarDesign() {
  const style=document.createElement('style')
  style.textContent=`
