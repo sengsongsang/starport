@@ -376,3 +376,67 @@ function resizeQuery(){q.style.height='46px';q.style.height=Math.min(94,Math.max
 q.oninput=resizeQuery
 q.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(!$('#run').disabled)$('form').requestSubmit()}}
 window.addEventListener('resize',resizeQuery)
+
+
+function installSidebarDesign() {
+ const style = document.createElement('style')
+ style.textContent = `
+ .starport-sidebar{background:linear-gradient(155deg,#315990,#192e52 52%,#111b30 88%);border:1px solid #7497ca75;border-radius:26px;padding:15px 53px 15px 12px;box-shadow:0 18px 42px #06102559;align-self:start}
+ .starport-sidebar button{border-radius:11px}
+ .starport-sidebar button:focus-visible{outline:2px solid #9ecbff;outline-offset:2px}
+ .starport-sidebar button.sidebar-selected{background:#edf4ff;color:#14243e;border-color:#edf4ff;box-shadow:0 4px 15px #97c2ff32}
+ .starport-sidebar nav button.active:not(.sidebar-selected){background:transparent;box-shadow:none}
+ .starport-sidebar .starport-rail{position:absolute;inset:6px 6px 6px auto;width:39px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:7px 3px;border-radius:19px;background:#e6effc;color:#214571}
+ .starport-sidebar .starport-rail button{display:grid;place-items:center;width:32px;height:34px;flex:none;margin:0;padding:0;border:0;background:#d2e1f5;color:#224875;font-size:17px}
+ .starport-sidebar .starport-rail button:first-child{background:#245ab4;color:white}
+ .starport-sidebar .starport-rail button:hover{filter:brightness(.94)}
+ .starport-sidebar.sidebar-folded{width:53px;min-width:53px;padding:0;min-height:225px}
+ .starport-sidebar.sidebar-folded > :not(.starport-rail){display:none}
+ `
+ document.head.append(style)
+ side.classList.add('starport-sidebar')
+ if(getComputedStyle(side).position==='static') side.style.position='relative'
+ const menu = [...side.querySelectorAll('button')]
+ function highlight(button) {
+  menu.forEach(item=>{
+   const active=item===button
+   item.classList.toggle('sidebar-selected',active)
+   if(active)item.setAttribute('aria-current','true')
+   else item.removeAttribute('aria-current')
+  })
+ }
+ highlight($('#home'))
+ side.addEventListener('click', event=>{
+  const button=event.target.closest('button')
+  if(menu.includes(button))highlight(button)
+ })
+ const rail=document.createElement('div')
+ rail.className='starport-rail'
+ rail.setAttribute('role','group')
+ rail.setAttribute('aria-label','빠른 메뉴')
+ const toggle=document.createElement('button')
+ toggle.type='button'
+ function setFolded(folded) {
+  side.classList.toggle('sidebar-folded',folded)
+  toggle.textContent=folded?'›':'‹'
+  toggle.title=folded?'사이드바 펼치기':'사이드바 접기'
+  toggle.setAttribute('aria-label',toggle.title)
+  toggle.setAttribute('aria-expanded',String(!folded))
+ }
+ toggle.onclick=()=>setFolded(!side.classList.contains('sidebar-folded'))
+ setFolded(false)
+ rail.append(toggle)
+ for(const [id,icon,label] of [['home','⌂','오피스 홈'],['calendar','▦','캘린더'],['archive','▤','아카이브'],['settings','⚙','연결 설정']]) {
+  const target=document.getElementById(id)
+  if(!target)continue
+  const shortcut=document.createElement('button')
+  shortcut.type='button'
+  shortcut.textContent=icon
+  shortcut.title=label
+  shortcut.setAttribute('aria-label',label)
+  shortcut.onclick=()=>target.click()
+  rail.append(shortcut)
+ }
+ side.append(rail)
+}
+installSidebarDesign()
