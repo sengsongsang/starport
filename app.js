@@ -495,7 +495,7 @@ function installSidebarDesign() {
  `
  document.head.append(style)
  side.classList.add('starport-sidebar')
- const buttons=[...side.querySelectorAll('button')]
+ const buttons=[...side.querySelectorAll('button:not(.sp-switch):not(.sp-studio-menu)')]
  function highlight(selected) {
   for(const button of buttons) {
    button.classList.toggle('sidebar-selected',button===selected)
@@ -564,19 +564,8 @@ function installWorkDashboard(){
  .starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:#248c70}
  .sp-switch[aria-checked=true] .sp-switch-mark::before{transform:translateX(13px)}
  .sp-dashboard[hidden],.sp-office-hidden{display:none!important}
- .sp-dashboard{margin:12px auto 18px;width:100%;max-width:1240px;color:#f1f8f4}
- .sp-dashboard h1{font-size:clamp(24px,4vw,42px);letter-spacing:-.045em;margin:0 0 16px}
- .sp-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
- .sp-card-grid .sp-card{text-align:left;grid-column:span 2;border:1px solid #e0fff43b;border-top-color:#defff476;border-radius:19px;padding:17px;min-height:130px;background:linear-gradient(145deg,#e8fff22a,#14242270 55%,#1a272778);color:#f0faf7;backdrop-filter:blur(12px) saturate(145%);box-shadow:inset 0 1px 11px #edfff51a,0 12px 26px #0004;cursor:pointer;display:flex;align-items:flex-start;flex-direction:column;gap:7px}
- .sp-card-grid .sp-card:nth-child(n+4){grid-column:span 3}
- .sp-card-grid .sp-card:first-child{background:linear-gradient(140deg,#a5f9d9dc,#55cda6b5 70%,#4fb794b0);color:#102e25}
- .sp-card-grid .sp-card:hover,.sp-card-grid .sp-card:focus-visible{outline:2px solid #8af4cd;outline-offset:2px}
- .sp-card i{font-style:normal;display:grid;place-items:center;width:31px;height:31px;border-radius:9px;background:#a4f7da28;border:1px solid #a4f7da55}
- .sp-card strong{font-size:17px}.sp-card span{font-size:13px;opacity:.85}
  .sp-wall-actions{display:flex;gap:8px;flex-wrap:wrap}
  .sp-wall-actions button{flex:1}
- @media(max-width:850px){.sp-card-grid .sp-card{grid-column:span 3}.sp-card-grid .sp-card:last-child{grid-column:span 6}}
- @media(max-width:490px){.sp-card-grid .sp-card,.sp-card-grid .sp-card:nth-child(n+4){grid-column:span 6}}
  `
  document.head.append(style)
  const wall=document.createElement('div')
@@ -635,6 +624,7 @@ function installWorkDashboard(){
  toggle.append(indicator)
  function setMode(active){
   modeActive=active
+  studio(active)
   toggle.setAttribute('aria-checked',String(active))
   dashboard.hidden=!active
   roomsSection.classList.toggle('sp-office-hidden',active)
@@ -682,8 +672,290 @@ function installWorkDashboard(){
   })
   $('#archive').before(button)
  }
+ const studio=installStudio(heading,grid,footer,createButton)
  try{setMode(localStorage.getItem('starport-dashboard-mode')==='1')}catch{setMode(false)}
  record('get',wallpaperKey).then(file=>{if(file instanceof Blob&&!wallpaperUrl)paintWallpaper(file)}).catch(()=>{})
 }
 installWorkDashboard()
 installSidebarDesign()
+
+function installStudio(heading,grid,footer,createButton){
+ const key='starport-studio-v1'
+ const fonts=['system-ui','Pretendard, "Noto Sans KR", sans-serif','Arial, sans-serif','Georgia, serif','monospace']
+ const groups={
+  '유리 카드':[
+   ['clear','투명도',56,0,95,'%'],['blur','블러',18,0,40,'px'],['sat','채도',145,50,200,'%'],
+   ['shine','빛 반사',12,0,35,'%'],['edge','테두리 밝기',24,0,85,'%'],
+   ['shade','그림자 농도',30,0,85,'%'],['soft','그림자 번짐',24,0,60,'px'],
+   ['radius','둥글기',17,0,36,'px'],['gap','간격',14,6,32,'px'],['pad','내부 여백',20,10,32,'px']],
+  '배경과 색상':[
+   ['base','배경색','#0a1115'],['accent','강조색','#23ebba'],['ink','글자색','#f6fbfa'],
+   ['light','배경 밝기',95,25,145,'%'],['neon','외곽 발광',45,0,100,'%']],
+  '메뉴와 상단 바':[
+   ['sideClear','메뉴 투명도',48,0,95,'%'],['sideBlur','메뉴 블러',25,0,40,'px'],
+   ['sideWidth','메뉴 너비 (PC)',246,210,300,'px'],['sideSize','메뉴 글자',14,12,18,'px'],
+   ['barHeight','상단 높이',58,46,86,'px'],['barClear','상단 투명도',65,0,95,'%'],['barBlur','상단 블러',14,0,40,'px']],
+  '글꼴과 버튼':[
+   ['font','글꼴',fonts[0]],['title','제목',38,22,52,'px'],['label','카드 제목',21,16,30,'px'],
+   ['size','본문',14,12,20,'px'],['weight','본문 굵기',450,300,800,'',50],
+   ['tracking','자간',0,-1,3,'px'],['round','버튼 둥글기',11,0,24,'px'],['glow','버튼 발광',18,0,80,'%']]
+ }
+ const fields=Object.values(groups).flat()
+ const defaults=Object.fromEntries(fields.map(([k,,v])=>[k,v]))
+ const presets={
+  'Liquid Glass':{},Midnight:{base:'#06070e',accent:'#95aaff',clear:23,light:58,shine:6,neon:12},
+  'Frosted Glass':{blur:36,clear:76,shine:29,edge:46,sideClear:72,sideBlur:34,accent:'#aeeaff'},
+  'Cyber Mint':{accent:'#00ffbe',neon:100,glow:70,sat:185,edge:42,radius:10},
+  Minimal:{clear:9,shine:2,edge:9,neon:0,shade:0,glow:0,radius:8,light:40,accent:'#e5f5f1'}
+ }
+ function validate(data){
+  const clean={}
+  for(const [k,,v,min,max,,step=1] of fields){
+   const x=data[k]
+   if(typeof v==='number'? !Number.isInteger(x)||x<min||x>max||(x-min)%step:
+     k==='font'? !fonts.includes(x):typeof x!=='string'||!/^#[0-9a-f]{6}$/i.test(x))throw Error('Invalid style')
+   clean[k]=x
+  }
+  return clean
+ }
+ let saved=defaults,custom=[]
+ try{
+  const data=JSON.parse(localStorage.getItem(key))
+  if(data){
+   saved=validate(data.active)
+   custom=data.custom.map(({name,style})=>({name:String(name).slice(0,32),style:validate(style)}))
+  }
+ }catch{}
+ let draft={...saved}
+ function render(){
+  for(const [k,,,,,unit=''] of fields)document.body.style.setProperty('--sp-'+k,draft[k]+unit)
+  const hex=draft.accent
+  document.body.style.setProperty('--sp-dark',parseInt(hex.slice(1,3),16)*.299+parseInt(hex.slice(3,5),16)*.587+parseInt(hex.slice(5),16)*.114>145?'#071914':'white')
+ }
+ render()
+ const css=document.createElement('style')
+ css.textContent=`
+ body.sp-on .sp-wall{
+  background-color:var(--sp-base);filter:brightness(var(--sp-light));
+  background-image:linear-gradient(153deg,transparent 23%,#a0ffff1c 30%,transparent 30.3%,transparent 58%,#aafaff18 67%,transparent 67.2%),
+   radial-gradient(ellipse at 12% 0%,color-mix(in srgb,var(--sp-accent) 28%,transparent),transparent 36%),
+   radial-gradient(ellipse at 75% 90%,#7293a15c,transparent 42%),
+   linear-gradient(130deg,transparent 34%,#bddde019 41%,transparent 51%,#02060944 75%,transparent)
+ }
+ body.sp-on::after{content:'';position:fixed;inset:3px;pointer-events:none;z-index:99;border-radius:24px;
+  --rim:color-mix(in srgb,var(--sp-accent) var(--sp-neon),transparent);
+  border:1px solid var(--rim);box-shadow:inset 0 0 10px var(--rim),0 0 6px var(--rim)}
+ body.sp-on aside.starport-sidebar,body.sp-on main header,body.sp-on .sp-card-grid .sp-card{
+  --glass:var(--sp-clear);--frost:var(--sp-blur);
+  background:linear-gradient(138deg,rgb(255 255 255 / var(--sp-shine)),transparent 54%,#cefcff08),
+   rgb(8 15 19 / calc(100% - var(--glass)));
+  backdrop-filter:blur(var(--frost)) saturate(var(--sp-sat));
+  border-color:rgb(226 248 255 / var(--sp-edge));color:var(--sp-ink);font-family:var(--sp-font)
+ }
+ body.sp-on aside.starport-sidebar{--glass:var(--sp-sideClear);--frost:var(--sp-sideBlur);overflow-y:auto}
+ body.sp-on aside.starport-sidebar button{font:500 var(--sp-sideSize) var(--sp-font);border-radius:var(--sp-round);color:var(--sp-ink)}
+ body.sp-on aside.starport-sidebar button.sidebar-selected{background:linear-gradient(115deg,#fff,#ced8db);color:#10161a}
+ body.sp-on aside.starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:var(--sp-accent)}
+ body.sp-on .sp-studio-menu{align-items:center;gap:8px}
+ body.sp-on .sp-studio-menu svg{width:17px;flex:none}
+ body.sp-on main header{--glass:var(--sp-barClear);--frost:var(--sp-barBlur);height:var(--sp-barHeight)}
+ @media(min-width:1000px){
+  body.sp-on:has(>aside.starport-sidebar){grid-template-columns:var(--sp-sideWidth) minmax(0,1fr)}
+  body.sp-on>aside.starport-sidebar{width:var(--sp-sideWidth);flex-basis:var(--sp-sideWidth);box-sizing:border-box}
+ }
+ .sp-dashboard{container-type:inline-size;margin:18px auto;width:100%;max-width:1400px;color:var(--sp-ink);font:var(--sp-weight) var(--sp-size)/1.45 var(--sp-font);letter-spacing:var(--sp-tracking)}
+ .sp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+ .sp-top h1{font:750 min(var(--sp-title),9cqw)/1.2 var(--sp-font);letter-spacing:-.045em;margin:0;color:inherit}
+ .sp-top small{display:block;font:600 10px var(--sp-font);letter-spacing:.2em;color:var(--sp-accent);margin-bottom:7px}
+ .sp-top button{display:flex;align-items:center;gap:8px;padding:10px 14px;color:var(--sp-accent);background:#091318bf;border:1px solid currentColor;border-radius:var(--sp-round);font:600 13px var(--sp-font);cursor:pointer;box-shadow:0 0 18px color-mix(in srgb,var(--sp-accent) var(--sp-glow),transparent)}
+ .sp-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-gap)}
+ .sp-card-grid button.sp-card{
+  position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:start;justify-content:end;gap:5px;
+  text-align:left;grid-column:span 2;border:1px solid;border-radius:var(--sp-radius);padding:var(--sp-pad);
+  min-height:clamp(152px,17cqw,212px);cursor:pointer;letter-spacing:inherit;font:inherit;
+  box-shadow:inset 0 1px 1px rgb(255 255 255 / var(--sp-edge)),0 9px var(--sp-soft) rgb(0 0 0 / var(--sp-shade))
+ }
+ .sp-card-grid .sp-card:nth-child(n+4){grid-column:span 3}
+ .sp-card-grid .sp-card i{display:grid;place-items:center;border:1px solid #ffffff26;background:#ffffff12;color:var(--sp-accent);width:40px;height:40px;border-radius:var(--sp-round);margin-bottom:auto}
+ .sp-card-grid .sp-card strong{font-size:var(--sp-label);letter-spacing:-.025em;margin-top:12px}
+ .sp-card-grid .sp-card span{font:inherit;opacity:.88}
+ .sp-card-grid .sp-card>svg{position:absolute;right:var(--sp-pad);top:var(--sp-pad);width:18px;height:18px}
+ body.sp-on .sp-card-grid .sp-card:first-child{background:linear-gradient(135deg,#fff,#dfe5e9df);color:#101719}
+ body.sp-on .sp-card-grid .sp-card:nth-child(4){background:linear-gradient(125deg,#ffffff30,transparent),color-mix(in srgb,var(--sp-accent) 89%,transparent);color:var(--sp-dark)}
+ .sp-card-grid .sp-card:is(:first-child,:nth-child(4)) i{color:inherit;background:#0001;border-color:#0002}
+ .sp-dashboard button:is(:hover,:focus-visible){outline:2px solid var(--sp-accent);outline-offset:2px}
+ @container(max-width:850px){.sp-card-grid .sp-card{grid-column:span 3}.sp-card-grid .sp-card:last-child{grid-column:span 6}}
+ @container(max-width:540px){.sp-card-grid button.sp-card,.sp-card-grid .sp-card:nth-child(n+4){grid-column:span 6}}
+ `
+ document.head.append(css)
+ const paths=[
+  'M12 2Q12 12 2 12Q12 12 12 22Q12 12 22 12Q12 12 12 2Z',
+  'M3 10v4M7 6v12M12 2v20M17 7v10M21 10v4',
+  'M2 5h20v14H2z M2 5l10 8L22 5',
+  'M2 5h8l2 3h10v12H2z M2 10h20',
+  'M3 5h18v16H3z M3 10h18M7 3v4M17 3v4M8 15h3',
+  'M3 7h6m4 0h8M3 17h10m4 0h4M9 4v6M17 14v6',
+  'M5 19L19 5M6 5h13v13'
+ ]
+ const icon=i=>'<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>'
+ grid.querySelectorAll('i').forEach((el,i)=>{
+  el.innerHTML=icon(i)
+  el.parentElement.insertAdjacentHTML('beforeend',icon(6))
+ })
+ const top=document.createElement('div')
+ top.className='sp-top'
+ heading.before(top)
+ top.innerHTML='<div><small>STARPORT / WORKSPACE</small></div>'
+ top.firstChild.append(heading)
+ const launch=createButton('STARPORT Studio',open)
+ launch.insertAdjacentHTML('afterbegin',icon(5))
+ top.append(launch)
+ const host=document.createElement('div')
+ host.hidden=true
+ document.body.append(host)
+ const root=host.attachShadow({mode:'open'})
+ root.innerHTML=`
+ <style>
+ :host{position:fixed;inset:10px 10px 10px auto;width:min(350px,calc(100vw - 20px));z-index:1000;color:#eefaf8;font:14px/1.4 system-ui;color-scheme:dark}
+ :host([hidden]){display:none}
+ *{box-sizing:border-box}
+ article{height:100%;display:flex;flex-direction:column;background:#101b20f7;backdrop-filter:blur(20px);border:1px solid #a6ebe750;border-radius:19px;box-shadow:0 20px 80px #0008;padding:16px;gap:12px}
+ header,footer,nav,label{display:flex;align-items:center;gap:7px}
+ header{font-size:17px;font-weight:700;justify-content:space-between}
+ button,select{border:1px solid #ffffff27;border-radius:9px;padding:9px;background:#ffffff0b;color:inherit;font:inherit;cursor:pointer}
+ option{background:#172429}
+ select,footer button,nav button{flex:1;min-width:0}
+ button:hover{border-color:#4be8bc}
+ #apply{background:#38edbb;color:#0a2420;font-weight:bold}
+ main{overflow:auto;flex:1;scrollbar-width:thin}
+ summary{padding:13px 0;color:#68f4ce;cursor:pointer;border-top:1px solid #ffffff20;font-weight:600}
+ label{font-size:13px;min-height:40px}
+ label span{width:105px}
+ input{min-width:0;flex:1;accent-color:#30e7b9}
+ input[type=color]{height:28px;border:none;padding:0}
+ output{font-size:12px;color:#b4c8cb;min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+ p{margin:0;color:#bcd1d0;font-size:12px}
+ @media(max-width:700px){:host{inset:auto 5px 5px;width:auto;height:50dvh}article{padding:10px;gap:6px}button,select{padding:6px}}
+ </style>
+ <article role="dialog" aria-label="STARPORT Studio">
+ <header>STARPORT Studio<button id="close" aria-label="취소하고 닫기">✕</button></header>
+ <nav><select id="preset" aria-label="프리셋"></select><button id="save">프리셋 저장</button></nav>
+ <main></main>
+ <nav><button id="export">JSON 내보내기</button><button id="import">가져오기</button><input hidden type="file" accept=".json" id="file"></nav>
+ <p role="status"></p>
+ <footer><button id="reset">초기화</button><button id="cancel">취소</button><button id="apply">적용</button></footer>
+ </article>`
+ const find=s=>root.querySelector(s)
+ const preset=find('#preset'),message=find('p')
+ const controls=new Map()
+ function options(){
+  preset.replaceChildren(new Option('Custom',''))
+  const choices=[...Object.keys(presets).map(name=>[name,{...defaults,...presets[name]}]),...custom.map(x=>[x.name,x.style])]
+  choices.forEach(([name,style],i)=>preset.add(new Option(name,String(i))))
+  preset.onchange=()=>{if(preset.value!=='')load(choices[preset.value][1])}
+  const index=choices.findIndex(([,style])=>fields.every(([k])=>style[k]===draft[k]))
+  preset.value=index<0?'':String(index)
+ }
+ function load(style){
+  draft={...style}
+  for(const [k,refresh] of controls)refresh(draft[k])
+  options()
+  render()
+  message.textContent='적용하면 이 브라우저에 저장됩니다.'
+ }
+ for(const [title,list] of Object.entries(groups)){
+  const details=document.createElement('details')
+  details.open=controls.size===0
+  const summary=document.createElement('summary')
+  summary.textContent=title
+  details.append(summary)
+  for(const [k,name,v,min,max,unit='',step=1] of list){
+   const row=document.createElement('label')
+   const caption=document.createElement('span')
+   caption.textContent=name
+   const input=document.createElement(k==='font'?'select':'input')
+   input.id=k
+   if(k==='font')fonts.forEach(font=>input.add(new Option(font.split(',')[0],font)))
+   else if(typeof v==='number')Object.assign(input,{type:'range',min,max,step})
+   else input.type='color'
+   const value=document.createElement('output')
+   row.append(caption,input)
+   if(k!=='font')row.append(value)
+   controls.set(k,x=>{input.value=x;value.textContent=x+unit})
+   input.oninput=()=>{
+    draft[k]=input.type==='range'?input.valueAsNumber:input.value
+    value.textContent=draft[k]+unit
+    preset.value=''
+    render()
+   }
+   details.append(row)
+  }
+  find('main').append(details)
+ }
+ let opener
+ function open(event){
+  opener=event.currentTarget
+  side.classList.remove('open')
+  load(saved)
+  host.hidden=false
+  preset.focus()
+ }
+ function close(){
+  host.hidden=true
+  draft={...saved}
+  render()
+  opener?.focus()
+ }
+ function persist(active,list){
+  try{localStorage.setItem(key,JSON.stringify({active,custom:list}))}
+  catch{message.textContent='저장 공간 또는 브라우저 권한을 확인해 주세요.';return false}
+  saved=active
+  custom=list
+  return true
+ }
+ find('#close').onclick=find('#cancel').onclick=close
+ root.addEventListener('keydown',e=>{if(e.key==='Escape')close()})
+ find('#reset').onclick=()=>load(defaults)
+ find('#apply').onclick=()=>{if(persist({...draft},custom))close()}
+ find('#save').onclick=()=>{
+  const name=prompt('프리셋 이름')?.trim().slice(0,32)
+  if(!name)return
+  if(Object.hasOwn(presets,name)||name==='Custom'||custom.some(x=>x.name===name)){
+   message.textContent='다른 이름을 입력해 주세요.'
+   return
+  }
+  if(persist(saved,[...custom,{name,style:{...draft}}])){
+   options()
+   preset.selectedIndex=preset.length-1
+   message.textContent='프리셋을 저장했습니다. 적용하려면 적용을 누르세요.'
+  }
+ }
+ find('#export').onclick=()=>{
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}))
+  link.download='starport-studio.json'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+ }
+ const file=find('#file')
+ find('#import').onclick=()=>file.click()
+ file.onchange=async()=>{
+  const item=file.files[0]
+  file.value=''
+  if(!item)return
+  try{
+   if(item.size>32768)throw Error()
+   load(validate(JSON.parse(await item.text())))
+  }catch{message.textContent='유효한 STARPORT Studio JSON 파일을 선택해 주세요.'}
+ }
+ const menu=createButton('STARPORT Studio',open)
+ menu.insertAdjacentHTML('afterbegin',icon(5))
+ menu.className='sp-studio-menu'
+ footer.prepend(menu)
+ return active=>{
+  if(!active&&!host.hidden)close()
+  menu.hidden=!active
+  menu.style.display=active?'flex':'none'
+  document.body.classList.toggle('sp-on',active)
+ }
+}
