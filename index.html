@@ -1,6 +1,6 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>STARPORT · 잠금</title>
 <style>
-*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#24203e,#0d101a 70%);color:#f5f4ff;font:15px system-ui,sans-serif}form{width:min(380px,92vw);padding:36px 28px 18px;text-align:center;border:1px solid #393952;border-radius:22px;background:#171a29;box-shadow:0 22px 70px #05061380}h1{font:900 23px Arial;letter-spacing:3px;margin:0 0 24px}b{color:#bba4ff;font-size:31px}label{color:#c0c3d7}input,button{display:block;width:100%;border-radius:11px}input{background:#0d101d;color:white;text-align:center;font:26px monospace;letter-spacing:.45em;padding:15px 0 15px .45em;border:1px solid #454961;margin:20px 0 14px;outline-color:#bba4ff}button{background:#bba4ff;color:#17122a;font:bold 16px system-ui;padding:14px;border:none;cursor:pointer}button:disabled{opacity:.65}p{min-height:20px;color:#ffa9b7;font-size:14px}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#183d39,#091014 70%);color:#f3fbfa;font:15px system-ui,sans-serif}form{width:min(380px,92vw);padding:36px 28px 18px;text-align:center;border:1px solid #47615f;border-radius:22px;background:#142125;box-shadow:0 22px 70px #020a0c80}h1{font:900 23px Arial;letter-spacing:3px;margin:0 0 24px}b{color:#42eac0;font-size:31px}label{color:#c1d4d2}input,button{display:block;width:100%;border-radius:11px}input{background:#091416;color:white;text-align:center;font:26px monospace;letter-spacing:.45em;padding:15px 0 15px .45em;border:1px solid #41625f;margin:20px 0 14px;outline-color:#42eac0}button{background:#42eac0;color:#062720;font:bold 16px system-ui;padding:14px;border:none;cursor:pointer}button:disabled{opacity:.65}p{min-height:20px;color:#ffa9b7;font-size:14px}
 </style>
 <form><h1><b>✦</b> STARPORT</h1><label for="pin">6자리 PIN을 입력하세요</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required autofocus><button>잠금 해제</button><p role="alert"></p></form>
 <script>
@@ -24,7 +24,7 @@ field.value='';msg.textContent='PIN이 올바르지 않습니다.';field.focus()
 setTimeout(()=>button.disabled=false,900);return}
 field.value=''
 const appScript = /<script>\s*const \$=s=>document\.querySelector\(s\),btn=[\s\S]*?<\/script>/;
-page = page.replace(appScript, '<script src="./app.js?v=350e23c"><\/script>');
+page = page.replace(appScript, '<script src="./app.js?v=88b4bbc"><\/script>');
 document.open();document.write(page);document.close()
 }
 </script></html>

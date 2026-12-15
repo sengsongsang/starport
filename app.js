@@ -5,7 +5,43 @@ const $=s=>document.querySelector(s),btn=(s,f)=>$(s).onclick=f, services=[
 ['Google Drive','△','#8fc6ff','https://drive.google.com/','회의록']]
 let current=0,log=[],tokens={},client='',endpoint='',password=''
 const q=$('#query'),out=$('#result'),side=$('aside'),dlg=$('dialog'),panel=$('#panel')
-function tick(){$('time').textContent='SEOUL  '+new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+const seoulTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',timeStyle:'medium',hourCycle:'h23'})
+const officeTime=$('time')
+officeTime.classList.add('sp-office-time')
+let updateDial
+function tick(){
+ const stamp=seoulTime.format(new Date())
+ officeTime.textContent='SEOUL  '+stamp
+ updateDial?.(stamp)
+}
+function createClock(){
+ const card=document.createElement('div')
+ card.className='sp-card sp-clock'
+ const marks=Array.from({length:60},(_,i)=>
+  `<path transform="rotate(${i*6})" d="M0 -43v${i%5?2:5}" opacity="${i%5 ? 0.4 : 1}" stroke-width="${i%5?1:2}"/>`).join('')
+ card.innerHTML=`<small>SEOUL</small>
+  <svg viewBox="-52 -52 104 104" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
+   <circle r="48" fill="#061318bb" opacity=".85" stroke-opacity=".33"/>
+   <circle r="48" stroke-width="2" stroke-dasharray="54 21.398" transform="rotate(13)"/>
+   ${marks}
+   <circle r="33" opacity=".25" stroke-dasharray="1 4"/>
+   <path data-hand d="M0 4V-21" stroke="#efffff" stroke-width="4"/>
+   <path data-hand d="M0 5V-32" stroke-width="2.8"/>
+   <g data-hand stroke="#82eaff"><path d="M0 9V-37"/><circle cy="-37" r="2" fill="#82eaff"/></g>
+   <circle r="3" fill="#10232a" stroke-width="2"/>
+  </svg>
+  <div role="timer" aria-label="서울 현재 시간"></div>`
+ const digits=card.lastElementChild
+ const hands=card.querySelectorAll('[data-hand]')
+ updateDial=stamp=>{
+  digits.textContent=stamp
+  const [h,m,sec]=stamp.split(':').map(Number)
+  const angles=[h%12*30+m/2+sec/120,m*6+sec/10,sec*6]
+  hands.forEach((hand,i)=>hand.setAttribute('transform','rotate('+angles[i]+')'))
+ }
+ tick()
+ return card
+}
 tick();setInterval(tick,1000)
 function select(i){
 current=i;side.classList.remove('open')
@@ -549,8 +585,6 @@ function installWorkDashboard(){
  .sp-wall{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 75% 6%,#365850,transparent 55%),linear-gradient(135deg,#233337,#10171b);background-size:cover;background-position:center}
  .sp-wall::after{content:'';position:absolute;inset:0;background:#07121350}
  body.starport-glass main{background:transparent}
- body.starport-glass aside.starport-sidebar{background:linear-gradient(145deg,#324a46ad,#101a1ce0);backdrop-filter:blur(16px) saturate(135%);border-color:#c7ffec29}
- body.starport-glass aside.starport-sidebar button.sidebar-selected{background:#91e4c72c;border-color:#99eed345;color:#eafff8}
  aside.starport-sidebar footer button.sp-switch{
   display:flex;align-items:center;gap:7px;width:100%;box-sizing:border-box;text-align:left;
  }
@@ -610,6 +644,7 @@ function installWorkDashboard(){
   }
   grid.append(card)
  }
+ grid.append(createClock())
  dashboard.append(heading,grid)
  roomsSection.before(dashboard)
  let modeActive=false
@@ -743,14 +778,14 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  body.sp-on::after{content:'';position:fixed;inset:3px;pointer-events:none;z-index:99;border-radius:24px;
   --rim:color-mix(in srgb,var(--sp-accent) var(--sp-neon),transparent);
   border:1px solid var(--rim);box-shadow:inset 0 0 10px var(--rim),0 0 6px var(--rim)}
- body.sp-on aside.starport-sidebar,body.sp-on main header,body.sp-on .sp-card-grid .sp-card{
+ body aside.starport-sidebar,body.sp-on main header,body.sp-on .sp-card-grid .sp-card{
   --glass:var(--sp-clear);--frost:var(--sp-blur);
   background:linear-gradient(138deg,rgb(255 255 255 / var(--sp-shine)),transparent 54%,#cefcff08),
    rgb(8 15 19 / calc(100% - var(--glass)));
   backdrop-filter:blur(var(--frost)) saturate(var(--sp-sat));
   border-color:rgb(226 248 255 / var(--sp-edge));color:var(--sp-ink);font-family:var(--sp-font)
  }
- body.sp-on aside.starport-sidebar{
+ body aside.starport-sidebar{
   --glass:var(--sp-sideClear);--frost:var(--sp-sideBlur);
   box-sizing:border-box;overflow-y:auto;scrollbar-width:thin;
   margin:13px 10px 13px 14px;height:calc(100dvh - 26px);max-width:calc(100vw - 28px);
@@ -767,39 +802,53 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
   color:#f3fffc;border-color:#d7fffa24;
   box-shadow:inset 0 1px 0 #ffffff29,inset 0 0 0 1px color-mix(in srgb,var(--sp-hover) 18%,transparent)
  }
- body.sp-on aside.starport-sidebar button{font:500 var(--sp-sideSize) var(--sp-font);border-radius:var(--sp-round);color:var(--sp-ink)}
- body.sp-on aside.starport-sidebar button.sidebar-selected{background:linear-gradient(115deg,#fff,#ced8db);color:#10161a}
- body.sp-on aside.starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:var(--sp-accent)}
+ body aside.starport-sidebar button{font:500 var(--sp-sideSize) var(--sp-font);border-radius:var(--sp-round);color:var(--sp-ink)}
+ body aside.starport-sidebar button.sidebar-selected{background:linear-gradient(115deg,#fff,#ced8db);color:#10161a}
+ body aside.starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:var(--sp-accent)}
  aside.starport-sidebar .sp-studio-menu{display:flex;align-items:center;gap:8px}
  aside.starport-sidebar .sp-studio-menu svg{width:17px;flex:none}
  body.sp-on main header{--glass:var(--sp-barClear);--frost:var(--sp-barBlur);height:var(--sp-barHeight)}
  @media(min-width:1000px){
-  body.sp-on:has(>aside.starport-sidebar){grid-template-columns:var(--sp-sideWidth) minmax(0,1fr)}
-  body.sp-on>aside.starport-sidebar{width:calc(var(--sp-sideWidth) - 24px);flex-basis:calc(var(--sp-sideWidth) - 24px);box-sizing:border-box}
+  body:has(>aside.starport-sidebar){grid-template-columns:var(--sp-sideWidth) minmax(0,1fr)}
+  body>aside.starport-sidebar{width:calc(var(--sp-sideWidth) - 24px);flex-basis:calc(var(--sp-sideWidth) - 24px);box-sizing:border-box}
  }
  .sp-dashboard{container-type:inline-size;margin:18px auto;width:100%;max-width:1400px;color:var(--sp-ink);font:var(--sp-weight) var(--sp-size)/1.45 var(--sp-font);letter-spacing:var(--sp-tracking)}
  .sp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px}
  .sp-top h1{font:750 min(var(--sp-title),9cqw)/1.2 var(--sp-font);letter-spacing:-.045em;margin:0;color:inherit}
  .sp-top small{display:block;font:600 10px var(--sp-font);letter-spacing:.2em;color:var(--sp-accent);margin-bottom:7px}
  .sp-top button{display:flex;align-items:center;gap:8px;padding:10px 14px;color:var(--sp-accent);background:#091318bf;border:1px solid currentColor;border-radius:var(--sp-round);font:600 13px var(--sp-font);cursor:pointer;box-shadow:0 0 18px color-mix(in srgb,var(--sp-accent) var(--sp-glow),transparent)}
- .sp-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-gap)}
+ .sp-card-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--sp-gap)}
  .sp-card-grid button.sp-card{
   position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:start;justify-content:end;gap:5px;
-  text-align:left;grid-column:span 2;border:1px solid;border-radius:var(--sp-radius);padding:var(--sp-pad);
+  text-align:left;grid-column:span 4;border:1px solid;border-radius:var(--sp-radius);padding:var(--sp-pad);
   min-height:clamp(152px,17cqw,212px);cursor:pointer;letter-spacing:inherit;font:inherit;
   box-shadow:inset 0 1px 1px rgb(255 255 255 / var(--sp-edge)),0 9px var(--sp-soft) rgb(0 0 0 / var(--sp-shade))
  }
- .sp-card-grid .sp-card:nth-child(n+4){grid-column:span 3}
+ .sp-card-grid button.sp-card:nth-child(n+4){grid-column:span 5}
+ body.sp-on .sp-office-time{display:none!important}
+ .sp-card-grid .sp-clock{
+  grid-column:span 2;display:grid;justify-items:center;align-content:center;gap:4px;
+  border:1px solid;border-radius:var(--sp-radius);padding:10px 4px;
+  box-shadow:inset 0 1px 1px rgb(255 255 255 / var(--sp-edge)),0 9px var(--sp-soft) rgb(0 0 0 / var(--sp-shade))
+ }
+ .sp-clock small{font:600 10px system-ui;letter-spacing:.24em;color:var(--sp-accent)}
+ .sp-clock svg{display:block;width:min(100%,clamp(92px,10cqw,112px));height:auto;color:var(--sp-accent);filter:drop-shadow(0 0 4px color-mix(in srgb,currentColor 32%,transparent))}
+ .sp-clock [role=timer]{font:600 clamp(15px,1.6cqw,19px) ui-monospace,monospace;letter-spacing:.06em;font-variant-numeric:tabular-nums}
  .sp-card-grid .sp-card i{display:grid;place-items:center;border:1px solid #ffffff26;background:#ffffff12;color:var(--sp-accent);width:40px;height:40px;border-radius:var(--sp-round);margin-bottom:auto}
  .sp-card-grid .sp-card strong{font-size:var(--sp-label);letter-spacing:-.025em;margin-top:12px}
  .sp-card-grid .sp-card span{font:inherit;opacity:.88}
- .sp-card-grid .sp-card>svg{position:absolute;right:var(--sp-pad);top:var(--sp-pad);width:18px;height:18px}
+ .sp-card-grid button.sp-card>svg{position:absolute;right:var(--sp-pad);top:var(--sp-pad);width:18px;height:18px}
  body.sp-on .sp-card-grid .sp-card:first-child{background:linear-gradient(135deg,#fff,#dfe5e9df);color:#101719}
  body.sp-on .sp-card-grid .sp-card:nth-child(4){background:linear-gradient(125deg,#ffffff30,transparent),color-mix(in srgb,var(--sp-accent) 89%,transparent);color:var(--sp-dark)}
  .sp-card-grid .sp-card:is(:first-child,:nth-child(4)) i{color:inherit;background:#0001;border-color:#0002}
  .sp-dashboard button:is(:hover,:focus-visible){outline:2px solid var(--sp-accent);outline-offset:2px}
- @container(max-width:850px){.sp-card-grid .sp-card{grid-column:span 3}.sp-card-grid .sp-card:last-child{grid-column:span 6}}
- @container(max-width:540px){.sp-card-grid button.sp-card,.sp-card-grid .sp-card:nth-child(n+4){grid-column:span 6}}
+ @container(max-width:850px){
+  .sp-card-grid .sp-card:nth-child(n),.sp-card-grid button.sp-card:nth-child(n+4){grid-column:span 6}
+ }
+ @container(max-width:540px){
+  .sp-card-grid .sp-card:nth-child(n),.sp-card-grid button.sp-card:nth-child(n+4){grid-column:span 12}
+  .sp-card-grid .sp-clock{justify-self:center;width:min(100%,190px)}
+ }
  `
  document.head.append(css)
  const paths=[
