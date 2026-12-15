@@ -558,7 +558,7 @@ function installWorkDashboard(){
  .sp-switch[aria-checked=true] .sp-switch-mark::before{transform:translateX(13px)}
  .sp-dashboard[hidden],.sp-office-hidden{display:none!important}
  .sp-dashboard{margin:12px auto 18px;width:100%;max-width:1240px;color:#f1f8f4}
- .sp-dashboard h2{font-size:clamp(24px,4vw,42px);letter-spacing:-.045em;margin:0 0 16px}
+ .sp-dashboard h1{font-size:clamp(24px,4vw,42px);letter-spacing:-.045em;margin:0 0 16px}
  .sp-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
  .sp-card-grid .sp-card{text-align:left;grid-column:span 2;border:1px solid #e0fff43b;border-top-color:#defff476;border-radius:19px;padding:17px;min-height:130px;background:linear-gradient(145deg,#e8fff22a,#14242270 55%,#1a272778);color:#f0faf7;backdrop-filter:blur(12px) saturate(145%);box-shadow:inset 0 1px 11px #edfff51a,0 12px 26px #0004;cursor:pointer;display:flex;align-items:flex-start;flex-direction:column;gap:7px}
  .sp-card-grid .sp-card:nth-child(n+4){grid-column:span 3}
@@ -595,7 +595,7 @@ function installWorkDashboard(){
  const dashboard=document.createElement('div')
  dashboard.className='sp-dashboard'
  dashboard.hidden=true
- const heading=document.createElement('h2')
+ const heading=document.createElement('h1')
  heading.textContent='업무 대시보드'
  const grid=document.createElement('div')
  grid.className='sp-card-grid'
