@@ -5,8 +5,8 @@ const $=s=>document.querySelector(s),btn=(s,f)=>$(s).onclick=f, services=[
 ['Google Drive','△','#8fc6ff','https://drive.google.com/','회의록']]
 let current=0,log=[],tokens={},client='',endpoint='',password=''
 const q=$('#query'),out=$('#result'),side=$('aside'),dlg=$('dialog'),panel=$('#panel')
-function tick(){$('time').textContent='SEOUL  '+new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'})}
-tick();setInterval(tick,10000)
+function tick(){$('time').textContent='SEOUL  '+new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',second:'2-digit'})}
+tick();setInterval(tick,1000)
 function select(i){
 current=i;side.classList.remove('open')
 document.querySelectorAll('[data-i]').forEach(el=>el.classList.toggle('active',+el.dataset.i===i))
@@ -509,7 +509,6 @@ function installSidebarDesign() {
   if(buttons.includes(button))highlight(button)
  })
 }
-installSidebarDesign()
 
 async function forgetDevice(){
  await record('delete',deviceKey)
@@ -542,3 +541,142 @@ async function resumeDevice(){
  }catch{ /* Manual sign-in stays available if local storage is unavailable. */ }
 }
 resumeDevice()
+
+function installWorkDashboard(){
+ const style=document.createElement('style')
+ style.textContent=`
+ body.starport-glass{background:transparent!important;isolation:isolate}
+ .sp-wall{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 75% 6%,#365850,transparent 55%),linear-gradient(135deg,#233337,#10171b);background-size:cover;background-position:center}
+ .sp-wall::after{content:'';position:absolute;inset:0;background:#07121350}
+ body.starport-glass main{background:transparent}
+ body.starport-glass aside.starport-sidebar{background:linear-gradient(145deg,#324a46ad,#101a1ce0);backdrop-filter:blur(16px) saturate(135%);border-color:#c7ffec29}
+ body.starport-glass aside.starport-sidebar button.sidebar-selected{background:#91e4c72c;border-color:#99eed345;color:#eafff8}
+ aside .sp-switch{display:flex;justify-content:space-between;align-items:center;gap:7px;text-align:left}
+ .sp-switch-mark{width:30px;height:17px;border-radius:12px;background:#6b7780;padding:3px;flex:none}
+ .sp-switch-mark::before{content:'';display:block;width:11px;height:11px;background:#fff;border-radius:50%;transition:transform .18s}
+ .sp-switch[aria-checked=true] .sp-switch-mark{background:#248c70}
+ .sp-switch[aria-checked=true] .sp-switch-mark::before{transform:translateX(13px)}
+ .sp-dashboard[hidden],.sp-office-hidden{display:none!important}
+ .sp-dashboard{margin:12px auto 18px;width:100%;max-width:1240px;color:#f1f8f4}
+ .sp-dashboard h2{font-size:clamp(24px,4vw,42px);letter-spacing:-.045em;margin:0 0 16px}
+ .sp-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+ .sp-card-grid .sp-card{text-align:left;grid-column:span 2;border:1px solid #e0fff43b;border-top-color:#defff476;border-radius:19px;padding:17px;min-height:130px;background:linear-gradient(145deg,#e8fff22a,#14242270 55%,#1a272778);color:#f0faf7;backdrop-filter:blur(12px) saturate(145%);box-shadow:inset 0 1px 11px #edfff51a,0 12px 26px #0004;cursor:pointer;display:flex;align-items:flex-start;flex-direction:column;gap:7px}
+ .sp-card-grid .sp-card:nth-child(n+4){grid-column:span 3}
+ .sp-card-grid .sp-card:first-child{background:linear-gradient(140deg,#a5f9d9dc,#55cda6b5 70%,#4fb794b0);color:#102e25}
+ .sp-card-grid .sp-card:hover,.sp-card-grid .sp-card:focus-visible{outline:2px solid #8af4cd;outline-offset:2px}
+ .sp-card i{font-style:normal;display:grid;place-items:center;width:31px;height:31px;border-radius:9px;background:#a4f7da28;border:1px solid #a4f7da55}
+ .sp-card strong{font-size:17px}.sp-card span{font-size:13px;opacity:.85}
+ .sp-wall-actions{display:flex;gap:8px;flex-wrap:wrap}
+ .sp-wall-actions button{flex:1}
+ @media(max-width:850px){.sp-card-grid .sp-card{grid-column:span 3}.sp-card-grid .sp-card:last-child{grid-column:span 6}}
+ @media(max-width:490px){.sp-card-grid .sp-card,.sp-card-grid .sp-card:nth-child(n+4){grid-column:span 6}}
+ `
+ document.head.append(style)
+ const wall=document.createElement('div')
+ wall.className='sp-wall'
+ wall.setAttribute('aria-hidden','true')
+ document.body.prepend(wall)
+ let wallpaperUrl=''
+ const wallpaperKey='starport-wallpaper-v1'
+ function paintWallpaper(file){
+  if(wallpaperUrl)URL.revokeObjectURL(wallpaperUrl)
+  wallpaperUrl=file?URL.createObjectURL(file):''
+  wall.style.backgroundImage=wallpaperUrl?'url("'+wallpaperUrl+'")':''
+  document.body.classList.toggle('starport-glass',modeActive||Boolean(wallpaperUrl))
+ }
+ function createButton(text,action){
+  const button=document.createElement('button')
+  button.type='button'
+  button.textContent=text
+  button.onclick=action
+  return button
+ }
+ const roomsSection=$('main section')||$('section')
+ const dashboard=document.createElement('div')
+ dashboard.className='sp-dashboard'
+ dashboard.hidden=true
+ const heading=document.createElement('h2')
+ heading.textContent='업무 대시보드'
+ const grid=document.createElement('div')
+ grid.className='sp-card-grid'
+ const items=[
+  ['✧','ChatGPT','업무 검토 · 초안 작성',()=>side.querySelector('[data-i="0"]').click()],
+  ['∞','MUSE','아이디어 · 음악 작업',()=>side.querySelector('[data-i="1"]').click()],
+  ['✉','Gmail','받은편지함 · 메일 양식',()=>side.querySelector('[data-i="2"]').click()],
+  ['△','Google Drive','파일 찾기 · 자료 보관',()=>side.querySelector('[data-i="3"]').click()],
+  ['▦','대회의실','회의 공간 · 일정 확인',()=>roomsSection.lastElementChild.click()]
+ ]
+ for(const [icon,label,subtitle,action] of items){
+  const card=createButton('',action)
+  card.className='sp-card'
+  for(const [tag,value] of [['i',icon],['strong',label],['span',subtitle]]){
+   const node=document.createElement(tag)
+   node.textContent=value
+   card.append(node)
+  }
+  grid.append(card)
+ }
+ dashboard.append(heading,grid)
+ roomsSection.before(dashboard)
+ let modeActive=false
+ const toggle=createButton('대시보드 모드',()=>setMode(!modeActive))
+ toggle.className='sp-switch'
+ toggle.setAttribute('role','switch')
+ const indicator=document.createElement('span')
+ indicator.className='sp-switch-mark'
+ indicator.setAttribute('aria-hidden','true')
+ toggle.append(indicator)
+ function setMode(active){
+  modeActive=active
+  toggle.setAttribute('aria-checked',String(active))
+  dashboard.hidden=!active
+  roomsSection.classList.toggle('sp-office-hidden',active)
+  document.body.classList.toggle('starport-glass',active||Boolean(wallpaperUrl))
+  try{localStorage.setItem('starport-dashboard-mode',active?'1':'0')}catch{}
+ }
+ const footer=side.querySelector('footer')
+ footer.prepend(toggle)
+ toggle.before(createButton('◩　배경화면',()=>{
+  show('배경화면')
+  const input=document.createElement('input')
+  input.type='file'
+  input.accept='image/*'
+  input.setAttribute('aria-label','배경화면 이미지 선택')
+  const message=document.createElement('p')
+  message.setAttribute('role','status')
+  const actions=document.createElement('div')
+  actions.className='sp-wall-actions'
+  actions.append(createButton('이미지 선택',()=>input.click()),createButton('기본 배경으로 복원',async()=>{
+   try{await record('delete',wallpaperKey);paintWallpaper(null);message.textContent='기본 배경으로 돌아왔어요.'}
+   catch{message.textContent='배경화면을 초기화하지 못했어요.'}
+  }))
+  input.hidden=true
+  input.onchange=async()=>{
+   const file=input.files[0]
+   if(!file)return
+   if(!file.type.startsWith('image/')||file.size>20*1024*1024){message.textContent='20MB 이하 이미지 파일을 선택하세요.';return}
+   const url=URL.createObjectURL(file)
+   try{
+    const preview=new Image()
+    preview.src=url
+    await preview.decode()
+    await record('put',file,wallpaperKey)
+    paintWallpaper(file)
+    message.textContent='이 브라우저에 배경화면을 저장했어요.'
+   }catch{message.textContent='이 이미지를 배경으로 저장하지 못했어요.'}
+   finally{URL.revokeObjectURL(url)}
+  }
+  panel.append(actions,input,message)
+ }))
+ for(const [icon,name] of [['♫','작곡'],['↗','금융']]){
+  const button=createButton(icon+'　'+name,()=>{
+   show(name)
+   panel.textContent='이 메뉴의 기능은 아직 연결되지 않았어요.'
+  })
+  $('#archive').before(button)
+ }
+ try{setMode(localStorage.getItem('starport-dashboard-mode')==='1')}catch{setMode(false)}
+ record('get',wallpaperKey).then(file=>{if(file instanceof Blob&&!wallpaperUrl)paintWallpaper(file)}).catch(()=>{})
+}
+installWorkDashboard()
+installSidebarDesign()
