@@ -551,10 +551,17 @@ function installWorkDashboard(){
  body.starport-glass main{background:transparent}
  body.starport-glass aside.starport-sidebar{background:linear-gradient(145deg,#324a46ad,#101a1ce0);backdrop-filter:blur(16px) saturate(135%);border-color:#c7ffec29}
  body.starport-glass aside.starport-sidebar button.sidebar-selected{background:#91e4c72c;border-color:#99eed345;color:#eafff8}
- aside .sp-switch{display:flex;justify-content:space-between;align-items:center;gap:7px;text-align:left}
- .sp-switch-mark{width:30px;height:17px;border-radius:12px;background:#6b7780;padding:3px;flex:none}
- .sp-switch-mark::before{content:'';display:block;width:11px;height:11px;background:#fff;border-radius:50%;transition:transform .18s}
- .sp-switch[aria-checked=true] .sp-switch-mark{background:#248c70}
+ aside.starport-sidebar footer button.sp-switch{
+  display:flex;align-items:center;gap:7px;width:100%;box-sizing:border-box;text-align:left;
+ }
+ .starport-sidebar .sp-switch .sp-switch-mark{
+  position:static;display:flex;align-items:center;flex:0 0 30px;height:17px;
+  box-sizing:border-box;margin:0 0 0 auto;padding:3px;border-radius:12px;background:#6b7780;
+ }
+ .sp-switch .sp-switch-mark::before{
+  content:'';width:11px;height:11px;background:#fff;border-radius:50%;transition:transform .18s;
+ }
+ .starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:#248c70}
  .sp-switch[aria-checked=true] .sp-switch-mark::before{transform:translateX(13px)}
  .sp-dashboard[hidden],.sp-office-hidden{display:none!important}
  .sp-dashboard{margin:12px auto 18px;width:100%;max-width:1240px;color:#f1f8f4}
