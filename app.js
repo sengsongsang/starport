@@ -69,9 +69,16 @@ show('연결 설정')
 panel.innerHTML='<p>인증은 현재 탭에서 유지됩니다. AI는 첫 응답 성공 후 초록색으로 표시됩니다. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
 $('#url').value=endpoint;$('#pass').value=password
 const sync=document.createElement('div')
-sync.innerHTML='<label>Google 동기화 서버<input id="syncUrl" type="url" placeholder="https://…workers.dev"></label><label>동기화 접속 암호<input id="syncPass" type="password" autocomplete="current-password"></label><button id="syncLogin">동기화 열기</button><p id="syncMsg" role="status"></p>'
+sync.innerHTML='<label>Google 동기화 서버<input id="syncUrl" type="url" placeholder="https://…workers.dev"></label><label>동기화 접속 암호<input id="syncPass" type="password" autocomplete="current-password"></label><label><input type="checkbox" id="rememberDevice"> 이 기기 기억하기 (30일)</label><button id="forgetDevice">이 기기에서 동기화 로그아웃</button><button id="syncLogin">동기화 열기</button><p id="syncMsg" role="status"></p>'
 panel.append(sync)
 $('#syncUrl').value=syncOrigin
+if(syncSecret)$('#syncMsg').textContent='동기화 서버 연결됨'
+btn('#forgetDevice',async()=>{
+ try {
+  await forgetDevice()
+  $('#syncMsg').textContent='이 기기에서 동기화 로그아웃됨'
+ }catch(error){$('#syncMsg').textContent=error.message}
+})
 btn('#syncLogin',async()=>{
  const msg=$('#syncMsg')
  try {
@@ -81,6 +88,12 @@ btn('#syncLogin',async()=>{
   syncOrigin=url.origin
   syncSecret=secret
   await restoreGoogle()
+  if($('#rememberDevice').checked){
+   if(syncOrigin!==officialSyncOrigin) throw new Error('기기 기억하기는 STARPORT 동기화 서버에서만 사용할 수 있습니다.')
+   const saved=await googleSync({action:'remember'})
+   await record('put',await seal(new TextEncoder().encode(JSON.stringify(saved))),deviceKey)
+   syncSecret=saved.session
+  }else await record('delete',deviceKey)
   localStorage.setItem(syncOriginKey,syncOrigin)
   $('#syncPass').value=''
   msg.textContent='동기화 서버 연결됨'
@@ -89,7 +102,7 @@ btn('#syncLogin',async()=>{
 btn('#mail',()=>mailPanel(true))
 btn('#save',()=>{let url=$('#url').value.trim();if(url&&(!/^https:\/\/[\w.-]+\/?$/.test(url)||!$('#pass').value))return $('#msg').textContent='HTTPS 서버 주소와 암호를 확인하세요.'
 if(endpoint!==url||password!==$('#pass').value){status(0,false);status(1,false)}endpoint=url;password=$('#pass').value;select(current);dlg.close()})
-btn('#reset',()=>{verified.forEach((_,i)=>status(i,false));clearGoogle();syncSecret='';client=endpoint=password=q.value='';log=[];select(current);dlg.close()})
+btn('#reset',async()=>{await forgetDevice();verified.forEach((_,i)=>status(i,false));clearGoogle();syncSecret='';client=endpoint=password=q.value='';log=[];select(current);dlg.close()})
 })
 if(location.protocol==='https:'){let g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';document.head.append(g)}
 async function read(url,i){
@@ -403,7 +416,9 @@ window.addEventListener('resize',resizeQuery)
 
 
 const syncOriginKey = 'starport-google-sync-origin'
-let syncOrigin = localStorage.getItem(syncOriginKey) || 'https://starport-google-sync.borntobecoolness.workers.dev'
+const officialSyncOrigin = 'https://starport-google-sync.borntobecoolness.workers.dev'
+const deviceKey = 'google-device-session-v1'
+let syncOrigin = localStorage.getItem(syncOriginKey) || officialSyncOrigin
 let syncSecret = ''
 let syncGeneration = 0
 
@@ -413,7 +428,7 @@ async function googleSync(payload) {
   headers:{Authorization:'Bearer '+syncSecret,'Content-Type':'application/json'},
   body:JSON.stringify(payload)
  })
- if(!response.ok) throw new Error('Google 동기화 요청 실패 ('+response.status+')')
+ if(!response.ok) throw Object.assign(new Error('Google 동기화 요청 실패 ('+response.status+')'),{status:response.status})
  return response.json()
 }
 
@@ -495,3 +510,35 @@ function installSidebarDesign() {
  })
 }
 installSidebarDesign()
+
+async function forgetDevice(){
+ await record('delete',deviceKey)
+ syncGeneration++
+ syncSecret=''
+ clearGoogle()
+ summaryGoogle()
+}
+
+async function resumeDevice(){
+ try{
+  const blob=await record('get',deviceKey)
+  if(!blob||syncSecret)return
+  const saved=JSON.parse(new TextDecoder().decode(await openRecord(blob)))
+  if(!Number.isFinite(saved.expires)||saved.expires<=Date.now()||typeof saved.session!=='string'){
+   await record('delete',deviceKey)
+   return
+  }
+  if(syncSecret)return
+  syncOrigin=officialSyncOrigin
+  syncSecret=saved.session
+  try{
+   await restoreGoogle()
+   if($('#syncMsg'))$('#syncMsg').textContent='동기화 서버 연결됨'
+  }catch(error){
+   if(syncSecret!==saved.session)return
+   syncSecret=''
+   if(error.status===403)await record('delete',deviceKey)
+  }
+ }catch{ /* Manual sign-in stays available if local storage is unavailable. */ }
+}
+resumeDevice()
