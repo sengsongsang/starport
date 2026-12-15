@@ -531,6 +531,39 @@ function installSidebarDesign() {
  `
  document.head.append(style)
  side.classList.add('starport-sidebar')
+ // The locked page supplies the original wordmark and composer markup.
+ const wordmark=[...side.querySelectorAll('*')].find(el=>
+  [...el.childNodes].some(node=>node.nodeType===Node.TEXT_NODE&&/STARPORT/i.test(node.data)&&!(/Studio/i.test(node.data))))
+ if(wordmark){
+  wordmark.classList.add('sp-wordmark')
+  const brand=wordmark.closest('header,.brand,.logo')||wordmark.parentElement
+  const walker=document.createTreeWalker(brand,NodeFilter.SHOW_TEXT)
+  for(let node=walker.nextNode();node;node=walker.nextNode()){
+   if(brand===side&&!wordmark.contains(node)&&!wordmark.previousElementSibling?.contains(node))continue
+   const match=/[✦✧★☆✴✶✷✸✹✺✵✯✰⋆⭐]/u.exec(node.data)
+   if(!match)continue
+   if(node.data.trim()===match[0]){
+    node.parentElement.classList.add('sp-brand-star')
+    break
+   }
+   const star=node.splitText(match.index)
+   star.splitText(match[0].length)
+   const mark=document.createElement('span')
+   mark.className='sp-brand-star sp-inline-star'
+   star.replaceWith(mark)
+   mark.append(star)
+   break
+  }
+ }
+ const form=$('#query').closest('form')
+ if(form){
+  let shell=form
+  while(shell.parentElement&&!shell.parentElement.matches('body,main,html')&&
+    !shell.parentElement.querySelector('aside,.sp-dashboard,section,header')){
+   shell=shell.parentElement
+  }
+  shell.classList.add('sp-composer')
+ }
  const buttons=[...side.querySelectorAll('button:not(.sp-switch):not(.sp-studio-menu)')]
  function highlight(selected) {
   for(const button of buttons) {
@@ -786,9 +819,12 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
   border-color:rgb(226 248 255 / var(--sp-edge));color:var(--sp-ink);font-family:var(--sp-font)
  }
  body aside.starport-sidebar{
+  overflow-y:auto;scrollbar-width:thin;
+  margin:13px 10px 13px 14px;height:calc(100dvh - 26px);max-width:calc(100vw - 28px)
+ }
+ body aside.starport-sidebar,body .sp-composer:has(#query){
   --glass:var(--sp-sideClear);--frost:var(--sp-sideBlur);
-  box-sizing:border-box;overflow-y:auto;scrollbar-width:thin;
-  margin:13px 10px 13px 14px;height:calc(100dvh - 26px);max-width:calc(100vw - 28px);
+  box-sizing:border-box;backdrop-filter:blur(var(--frost)) saturate(var(--sp-sat));
   border:1px solid #ddffff30;border-radius:22px;
   background:linear-gradient(105deg,#eefeff14,transparent 28%,transparent 80%,#bdeee90d),
    linear-gradient(155deg,rgb(238 255 255 / var(--sp-shine)),transparent 48%,#9adcd808),
@@ -817,17 +853,27 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  .sp-top h1{font:750 min(var(--sp-title),9cqw)/1.2 var(--sp-font);letter-spacing:-.045em;margin:0;color:inherit}
  .sp-top small{position:static;display:block;font:600 10px var(--sp-font);letter-spacing:.2em;color:var(--sp-accent);margin-bottom:7px}
  .sp-top button{display:flex;align-items:center;gap:8px;padding:10px 14px;color:var(--sp-accent);background:#091318bf;border:1px solid currentColor;border-radius:var(--sp-round);font:600 13px var(--sp-font);cursor:pointer;box-shadow:0 0 18px color-mix(in srgb,var(--sp-accent) var(--sp-glow),transparent)}
- body form:has(#query){
-  background:linear-gradient(120deg,#d9fff714,transparent 52%),#101e22e8;
-  border-color:#bdeee947;color:#ebfaf7;backdrop-filter:blur(18px);
-  box-shadow:inset 0 1px #ffffff14,0 8px 24px #0003
+ aside.starport-sidebar .sp-wordmark::before,
+ aside.starport-sidebar :is(.brand,.logo)::before,
+ aside.starport-sidebar .sp-brand-star{
+  color:var(--sp-accent)!important;-webkit-text-fill-color:currentColor;
+  text-shadow:0 0 12px color-mix(in srgb,currentColor 38%,transparent)
  }
- body form:has(#query):focus-within{
-  border-color:var(--sp-accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--sp-accent) 18%,transparent)
+ aside.starport-sidebar .sp-inline-star{
+  display:inline;position:static;background:none;font:inherit;padding:0;margin:0
+ }
+ body .sp-composer:has(#query){color:#ebfaf7}
+ body .sp-composer :is(form,div,footer,label,fieldset):has(#query),
+ body .sp-composer :is(div,footer):has(#target,#run){
+  background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none
+ }
+ body .sp-composer:has(#query):focus-within{
+  border-color:color-mix(in srgb,var(--sp-accent) 65%,transparent);
+  outline:2px solid color-mix(in srgb,var(--sp-accent) 12%,transparent)
  }
  body #query,body #query:focus{
   background:transparent;color:#f2fffc;caret-color:var(--sp-accent);
-  border-color:#c4ebe430;outline-color:var(--sp-accent);box-shadow:none
+  border-color:transparent;outline-color:transparent;box-shadow:none
  }
  body #query::placeholder{color:#adc2c1;opacity:1}
  body #target{background:#d7fff512;border-color:#defdf52e;color:#defaf5}
