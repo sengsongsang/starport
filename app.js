@@ -69,7 +69,7 @@ services.forEach(([name],i)=>{
  style.backgroundImage='url('+(i===3?'archive-meeting.png':i?'starport-six-v2.png':'dev2.png')+')'
  style.backgroundSize=(i===3?2172:i?2042:1672)*s+'px auto'
  style.backgroundPosition=(17-x*s)+'px '+(17-y*s)+'px'
- el.onclick=()=>{select(i);if(i===2)mailPanel();else q.focus()}
+ el.onclick=()=>{select(i);if(i===2)mailPanel();else focusCommand()}
  $('nav').append(el);status(i,false)
 })
 const rooms=[['대표실',null],['MUSE',1],['ChatGPT',0],['Gmail',2],['Google Drive',3],['대회의실',null]]
@@ -83,7 +83,7 @@ rooms.forEach(([name,id],position)=>{
  if(id!==null){
  room.dataset.i=id
  room.style.setProperty('--c',services[id][2])
- room.onclick=()=>{select(id);if(id===2)mailPanel();else q.focus()}
+ room.onclick=()=>{select(id);if(id===2)mailPanel();else focusCommand()}
  }else{
  room.title=position===0?'서비스 선택':'대회의실'
  room.onclick=()=>{if(position===0)return $('#target').click();show('대회의실');panel.textContent='현재 회의실이 비어 있습니다.'}
@@ -94,7 +94,7 @@ select(0)
 btn('#menu',()=>side.classList.add('open'))
 $('main').addEventListener('click',e=>{if(!e.target.closest('#menu'))side.classList.remove('open')})
 btn('#home',()=>{side.classList.remove('open');scrollTo(0,0)})
-btn('#example',()=>{q.value=services[current][4];resizeQuery();q.focus()})
+btn('#example',()=>{q.value=services[current][4];resizeQuery();focusCommand()})
 btn('#launch',()=>window.open(services[current][3],'_blank','noopener,noreferrer'))
 function show(title){side.classList.remove('open');$('h2').textContent=title;panel.replaceChildren();dlg.showModal()}
 btn('#closeBtn',()=>dlg.close())
@@ -154,7 +154,7 @@ if(!r.ok)throw Error('Google 조회 실패 · 권한 및 API 설정을 확인하
 return r.json()}
 $('form').onsubmit=async e=>{
 e.preventDefault();let i=current,draft=q.value,v=draft.trim(),name=services[i][0],answer,action
-if(!v)return q.focus()
+if(!v)return focusCommand()
 if(i<2)v=[prefs.common,prefs['rule'+i],v].filter(Boolean).join('\n\n')
 $('#run').disabled=true;out.textContent='처리 중…'
 try{
@@ -384,7 +384,7 @@ async function mailPanel(only=false){
  await ready;show(only?'Google 통합 연결':'Gmail')
  panel.innerHTML='<label>Google 계정 · 선택 입력<input id="mailAddress" type="email" placeholder="name@gmail.com" autocomplete="email"></label><div class="scope"><label><input type="checkbox" checked id="scope0">Gmail</label><label><input type="checkbox" checked id="scope1">Drive 목록</label></div><div class="row"><button class="go" id="authorize">Gmail·Drive 연결</button><button id="detach">연결 해제</button></div><p role="status" id="mailStatus"></p><details id="googleConfig" hidden><input id="webId"></details><div class="row"><div class="metric">받은편지함 · 읽지 않음<output id="unread"></output></div><div class="metric">Google 전체 저장용량<output id="quota"></output></div></div><div class="row"><button id="refresh">새로고침</button><button id="connect">연결 설정</button><button id="search">메일 검색</button></div><label>이메일 양식<select id="template"><option value="0">일반</option><option value="1">업무 요청</option><option value="2">회신</option><option value="3">직접 작성</option></select></label><div class="row"><label>말투<select id="tone"><option>정중하게</option><option>간결하게</option><option>친근하게</option></select></label><label>제목 접두어<input id="prefix"></label></div><label>본문<textarea rows="4" id="bodyText"></textarea></label><label>서명<input id="signature"></label><label>작성 규칙<textarea id="rules" placeholder="예: 일정과 요청 사항을 먼저 쓰기"></textarea></label><p id="reference"></p><div class="row"><button class="go" id="saveMail">양식 저장</button><button id="compose">Gmail 초안 열기 ↗</button></div><p id="note" role="status"></p>'+hint
  if(only){panel.innerHTML='<div class="row"><a target="_blank" rel="noopener" href="https://mail.google.com/">Gmail ↗</a><a target="_blank" rel="noopener" href="https://drive.google.com/">Drive ↗</a><a target="_blank" rel="noopener" href="https://calendar.google.com/">Calendar ↗</a></div><p>메일·파일 계정과 일정 계정을 각각 연결하세요.</p>'+panel.innerHTML.split('</details>')[0]+'</details>'+calButtons+'<p>메일 읽기, 파일 목록, 일정 조회만 요청합니다. 동기화 서버를 사용하면 저장된 연결을 불러올 수 있습니다.</p><p id="note"></p>';setupMail();return}
- setupMail();stats();btn('#refresh',stats);btn('#connect',()=>$('#settings').click());btn('#search',()=>{dlg.close();q.focus()})
+ setupMail();stats();btn('#refresh',stats);btn('#connect',()=>$('#settings').click());btn('#search',()=>{dlg.close();focusCommand()})
  const fields=['tone','prefix','bodyText','signature','rules'],picker=$('#template')
  const drafts=[['','안녕하세요.\n\n\n감사합니다.'],['[요청] ','안녕하세요.\n\n요청 사항\n희망 일정\n\n감사합니다.'],['Re: ','안녕하세요.\n보내주신 내용 확인했습니다.\n\n감사합니다.'],['','']].map(([prefix,bodyText],i)=>prefs['mail'+i]||{prefix,bodyText,tone:'정중하게'})
  let n=prefs.lastMail||0;picker.value=n
@@ -513,6 +513,83 @@ function bindGoogleSync(slot,start,stop,message) {
  message.after(refresh)
  return true
 }
+function focusCommand(){
+ const shell=q.closest('.sp-composer')
+ if(shell&&matchMedia('(max-width: 768px)').matches){
+  shell.classList.add('sp-writing')
+  resizeQuery()
+ }
+ q.focus()
+}
+
+function installMobileCommands(shell){
+ const mobile=matchMedia('(max-width: 768px)')
+ const dock=document.createElement('div')
+ dock.id='sp-actions'
+ dock.innerHTML=`
+  <button type="button" aria-label="빠른 메뉴 열기" aria-expanded="false" aria-controls="sp-choices">
+   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
+  </button>
+  <div id="sp-choices" hidden>
+   <button type="button"><svg viewBox="0 0 24 24"><path d="M4 5l7 7-7 7m9-1h7"/></svg>명령문</button>
+   <button type="button"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 3v18m4-12h4m-4 4h3"/></svg>가계부</button>
+  </div>`
+ const [fab,choices]=dock.children
+ const close=document.createElement('button')
+ close.type='button'
+ close.id='sp-fold'
+ close.textContent='⌄ 접기'
+ close.setAttribute('aria-label','명령문 입력창 접기')
+ shell.append(close)
+ document.body.append(dock)
+ function expand(active){
+  choices.hidden=!active
+  fab.setAttribute('aria-expanded',String(active))
+  fab.setAttribute('aria-label',active?'빠른 메뉴 닫기':'빠른 메뉴 열기')
+ }
+ function fold(){
+  shell.classList.remove('sp-writing')
+  expand(false)
+  fab.focus({preventScroll:true})
+ }
+ fab.onclick=()=>expand(choices.hidden)
+ close.onclick=fold
+ choices.firstElementChild.onclick=()=>{
+  expand(false)
+  focusCommand()
+ }
+ choices.lastElementChild.onclick=()=>{
+  expand(false)
+  fab.focus()
+  show('가계부')
+  panel.textContent='가계부 기능은 준비 중이에요.'
+ }
+ document.addEventListener('pointerdown',event=>{
+  if(!choices.hidden&&!dock.contains(event.target))expand(false)
+ })
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||!mobile.matches||document.querySelector('dialog[open]')||event.isComposing)return
+  if(!choices.hidden||shell.contains(event.target))fold()
+ })
+ mobile.addEventListener('change',()=>{
+  expand(false)
+  shell.classList.remove('sp-writing')
+  if(!mobile.matches)resizeQuery()
+ })
+ // Keep the input above the on-screen keyboard when only the visual viewport shrinks.
+ function positionComposer(){
+  if(!mobile.matches)return
+  const view=window.visualViewport
+  const offset=Math.max(0,window.innerHeight-view.height-view.offsetTop)
+  shell.style.setProperty('--sp-keyboard',offset+'px')
+ }
+ if(window.visualViewport){
+  visualViewport.addEventListener('resize',positionComposer)
+  visualViewport.addEventListener('scroll',positionComposer)
+  positionComposer()
+ }
+}
+
 function installSidebarDesign() {
  const style=document.createElement('style')
  style.textContent=`
@@ -563,6 +640,7 @@ function installSidebarDesign() {
    shell=shell.parentElement
   }
   shell.classList.add('sp-composer')
+  installMobileCommands(shell)
  }
  const buttons=[...side.querySelectorAll('button:not(.sp-switch):not(.sp-studio-menu)')]
  function highlight(selected) {
@@ -881,6 +959,43 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  body #run{background:var(--sp-accent);color:var(--sp-dark);border-color:transparent;box-shadow:none}
  body #run:hover{filter:brightness(1.1)}
  body form:has(#query) button:focus-visible{outline:2px solid var(--sp-accent);outline-offset:2px}
+ #sp-actions,#sp-fold{display:none}
+ @media(max-width:768px){
+  body .sp-composer:not(.sp-writing):has(#query){display:none!important}
+  body:not(:has(.sp-writing,aside.open)) #sp-actions{
+   display:block;position:fixed;z-index:90;right:calc(18px + env(safe-area-inset-right));
+   bottom:calc(18px + env(safe-area-inset-bottom))
+  }
+  #sp-actions button,body .sp-composer #sp-fold{
+   display:flex;align-items:center;justify-content:center;gap:12px;box-sizing:border-box;
+   font:600 15px var(--sp-font);cursor:pointer;margin:0;padding:0;border:0;color:var(--sp-ink)
+  }
+  #sp-actions>button{
+   width:56px;height:56px;border-radius:50%;background:var(--sp-accent);color:var(--sp-dark);
+   box-shadow:inset 0 1px 2px #ffffffbb,0 5px 20px #0005,0 0 18px color-mix(in srgb,var(--sp-accent) 25%,transparent)
+  }
+  #sp-actions>button[aria-expanded=true] svg{transform:rotate(45deg)}
+  #sp-choices,body .sp-composer #sp-fold{
+   position:absolute;right:0;bottom:calc(100% + 10px);border:1px solid #d7fffa45;
+   background:linear-gradient(130deg,#ffffff15,transparent),#0c191ee8;
+   backdrop-filter:blur(22px);border-radius:18px;box-shadow:inset 0 1px #ffffff22,0 10px 28px #0005
+  }
+  #sp-choices{padding:6px;width:158px;transform-origin:bottom right}
+  #sp-choices button{width:100%;height:48px;justify-content:flex-start;padding:0 15px;background:transparent;border-radius:12px}
+  #sp-choices button:is(:hover,:focus-visible,:active){background:#d8fff21c}
+  #sp-choices svg{width:20px;height:20px;fill:none;stroke:var(--sp-accent);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  body .sp-composer.sp-writing:has(#query){
+   position:fixed;z-index:90;inset:auto 10px calc(10px + env(safe-area-inset-bottom) + var(--sp-keyboard,0px));
+   width:auto;max-width:none;margin:0;overflow:visible;transform-origin:bottom right
+  }
+  body .sp-composer #sp-fold{width:76px;height:40px;right:4px;font-size:14px}
+  body .sp-composer #query{font-size:16px;min-width:0}
+  @media(prefers-reduced-motion:no-preference){
+   #sp-actions>button svg{transition:transform .2s ease}
+   #sp-choices:not([hidden]),body .sp-composer.sp-writing{animation:sp-unfold .32s cubic-bezier(.2,.9,.24,1)}
+   @keyframes sp-unfold{from{opacity:0;translate:0 18px;scale:.72 .48}to{opacity:1;translate:0 0;scale:1}}
+  }
+ }
  .sp-card-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--sp-gap)}
  .sp-card-grid button.sp-card{
   position:relative;display:grid;grid-template-rows:1fr auto auto;grid-template-columns:minmax(0,1fr);
