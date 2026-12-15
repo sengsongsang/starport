@@ -564,8 +564,6 @@ function installWorkDashboard(){
  .starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:#248c70}
  .sp-switch[aria-checked=true] .sp-switch-mark::before{transform:translateX(13px)}
  .sp-dashboard[hidden],.sp-office-hidden{display:none!important}
- .sp-wall-actions{display:flex;gap:8px;flex-wrap:wrap}
- .sp-wall-actions button{flex:1}
  `
  document.head.append(style)
  const wall=document.createElement('div')
@@ -633,8 +631,7 @@ function installWorkDashboard(){
  }
  const footer=side.querySelector('footer')
  footer.prepend(toggle)
- toggle.before(createButton('◩　배경화면',()=>{
-  show('배경화면')
+ function mountWallpaper(container){
   const input=document.createElement('input')
   input.type='file'
   input.accept='image/*'
@@ -650,6 +647,7 @@ function installWorkDashboard(){
   input.hidden=true
   input.onchange=async()=>{
    const file=input.files[0]
+   input.value=''
    if(!file)return
    if(!file.type.startsWith('image/')||file.size>20*1024*1024){message.textContent='20MB 이하 이미지 파일을 선택하세요.';return}
    const url=URL.createObjectURL(file)
@@ -663,8 +661,8 @@ function installWorkDashboard(){
    }catch{message.textContent='이 이미지를 배경으로 저장하지 못했어요.'}
    finally{URL.revokeObjectURL(url)}
   }
-  panel.append(actions,input,message)
- }))
+  container.append(actions,input,message)
+ }
  for(const [icon,name] of [['♫','작곡'],['↗','금융']]){
   const button=createButton(icon+'　'+name,()=>{
    show(name)
@@ -672,14 +670,14 @@ function installWorkDashboard(){
   })
   $('#archive').before(button)
  }
- const studio=installStudio(heading,grid,footer,createButton)
+ const studio=installStudio(heading,grid,footer,createButton,mountWallpaper)
  try{setMode(localStorage.getItem('starport-dashboard-mode')==='1')}catch{setMode(false)}
  record('get',wallpaperKey).then(file=>{if(file instanceof Blob&&!wallpaperUrl)paintWallpaper(file)}).catch(()=>{})
 }
 installWorkDashboard()
 installSidebarDesign()
 
-function installStudio(heading,grid,footer,createButton){
+function installStudio(heading,grid,footer,createButton,mountWallpaper){
  const key='starport-studio-v1'
  const fonts=['system-ui','Pretendard, "Noto Sans KR", sans-serif','Arial, sans-serif','Georgia, serif','monospace']
  const groups={
@@ -692,7 +690,7 @@ function installStudio(heading,grid,footer,createButton){
    ['base','배경색','#0a1115'],['accent','강조색','#23ebba'],['ink','글자색','#f6fbfa'],
    ['light','배경 밝기',95,25,145,'%'],['neon','외곽 발광',45,0,100,'%']],
   '메뉴와 상단 바':[
-   ['sideClear','메뉴 투명도',48,0,95,'%'],['sideBlur','메뉴 블러',25,0,40,'px'],
+   ['hover','메뉴 호버색','#a7eadb'],['sideClear','메뉴 투명도',48,0,95,'%'],['sideBlur','메뉴 블러',25,0,40,'px'],
    ['sideWidth','메뉴 너비 (PC)',246,210,300,'px'],['sideSize','메뉴 글자',14,12,18,'px'],
    ['barHeight','상단 높이',58,46,86,'px'],['barClear','상단 투명도',65,0,95,'%'],['barBlur','상단 블러',14,0,40,'px']],
   '글꼴과 버튼':[
@@ -711,7 +709,7 @@ function installStudio(heading,grid,footer,createButton){
  function validate(data){
   const clean={}
   for(const [k,,v,min,max,,step=1] of fields){
-   const x=data[k]
+   const x=k==='hover'&&!Object.hasOwn(data,k)?v:data[k]
    if(typeof v==='number'? !Number.isInteger(x)||x<min||x>max||(x-min)%step:
      k==='font'? !fonts.includes(x):typeof x!=='string'||!/^#[0-9a-f]{6}$/i.test(x))throw Error('Invalid style')
    clean[k]=x
@@ -752,16 +750,32 @@ function installStudio(heading,grid,footer,createButton){
   backdrop-filter:blur(var(--frost)) saturate(var(--sp-sat));
   border-color:rgb(226 248 255 / var(--sp-edge));color:var(--sp-ink);font-family:var(--sp-font)
  }
- body.sp-on aside.starport-sidebar{--glass:var(--sp-sideClear);--frost:var(--sp-sideBlur);overflow-y:auto}
+ body.sp-on aside.starport-sidebar{
+  --glass:var(--sp-sideClear);--frost:var(--sp-sideBlur);
+  box-sizing:border-box;overflow-y:auto;scrollbar-width:thin;
+  margin:13px 10px 13px 14px;height:calc(100dvh - 26px);max-width:calc(100vw - 28px);
+  border:1px solid #ddffff30;border-radius:22px;
+  background:linear-gradient(105deg,#eefeff14,transparent 28%,transparent 80%,#bdeee90d),
+   linear-gradient(155deg,rgb(238 255 255 / var(--sp-shine)),transparent 48%,#9adcd808),
+   rgb(12 23 27 / calc(100% - var(--glass)));
+  box-shadow:inset 1px 1px 1px #f1ffff42,inset -1px 0 1px #ccfff936,
+   inset 0 -1px 1px #ddffff12,inset 0 0 22px #bafff90a,
+   0 12px 30px #0004,5px 0 14px #00181c33
+ }
+ body aside.starport-sidebar button:not(.sidebar-selected):is(:hover,:focus-visible){
+  background:linear-gradient(116deg,#edf6ff25,color-mix(in srgb,var(--sp-hover) 16%,transparent));
+  color:#f3fffc;border-color:#d7fffa24;
+  box-shadow:inset 0 1px 0 #ffffff29,inset 0 0 0 1px color-mix(in srgb,var(--sp-hover) 18%,transparent)
+ }
  body.sp-on aside.starport-sidebar button{font:500 var(--sp-sideSize) var(--sp-font);border-radius:var(--sp-round);color:var(--sp-ink)}
  body.sp-on aside.starport-sidebar button.sidebar-selected{background:linear-gradient(115deg,#fff,#ced8db);color:#10161a}
  body.sp-on aside.starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:var(--sp-accent)}
- body.sp-on .sp-studio-menu{align-items:center;gap:8px}
- body.sp-on .sp-studio-menu svg{width:17px;flex:none}
+ aside.starport-sidebar .sp-studio-menu{display:flex;align-items:center;gap:8px}
+ aside.starport-sidebar .sp-studio-menu svg{width:17px;flex:none}
  body.sp-on main header{--glass:var(--sp-barClear);--frost:var(--sp-barBlur);height:var(--sp-barHeight)}
  @media(min-width:1000px){
   body.sp-on:has(>aside.starport-sidebar){grid-template-columns:var(--sp-sideWidth) minmax(0,1fr)}
-  body.sp-on>aside.starport-sidebar{width:var(--sp-sideWidth);flex-basis:var(--sp-sideWidth);box-sizing:border-box}
+  body.sp-on>aside.starport-sidebar{width:calc(var(--sp-sideWidth) - 24px);flex-basis:calc(var(--sp-sideWidth) - 24px);box-sizing:border-box}
  }
  .sp-dashboard{container-type:inline-size;margin:18px auto;width:100%;max-width:1400px;color:var(--sp-ink);font:var(--sp-weight) var(--sp-size)/1.45 var(--sp-font);letter-spacing:var(--sp-tracking)}
  .sp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px}
@@ -828,6 +842,11 @@ function installStudio(heading,grid,footer,createButton){
  button:hover{border-color:#4be8bc}
  #apply{background:#38edbb;color:#0a2420;font-weight:bold}
  main{overflow:auto;flex:1;scrollbar-width:thin}
+ .sp-wall-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+ .sp-wall-actions button{flex:auto;font-size:13px}
+ #wallpaper p{margin-bottom:8px}
+ article.office>:is(nav,p,footer),article.office main details:not(#wallpaper){display:none}
+ @media(min-width:701px){:host(.office){bottom:auto}}
  summary{padding:13px 0;color:#68f4ce;cursor:pointer;border-top:1px solid #ffffff20;font-weight:600}
  label{font-size:13px;min-height:40px}
  label span{width:105px}
@@ -840,13 +859,17 @@ function installStudio(heading,grid,footer,createButton){
  <article role="dialog" aria-label="STARPORT Studio">
  <header>STARPORT Studio<button id="close" aria-label="취소하고 닫기">✕</button></header>
  <nav><select id="preset" aria-label="프리셋"></select><button id="save">프리셋 저장</button></nav>
- <main></main>
+ <main>
+ <details open id="wallpaper"><summary>배경화면</summary>
+ <p>이미지 선택과 기본 배경 복원은 즉시 저장됩니다.</p></details>
+ </main>
  <nav><button id="export">JSON 내보내기</button><button id="import">가져오기</button><input hidden type="file" accept=".json" id="file"></nav>
  <p role="status"></p>
  <footer><button id="reset">초기화</button><button id="cancel">취소</button><button id="apply">적용</button></footer>
  </article>`
  const find=s=>root.querySelector(s)
- const preset=find('#preset'),message=find('p')
+ const preset=find('#preset'),message=find('article>p')
+ mountWallpaper(find('#wallpaper'))
  const controls=new Map()
  function options(){
   preset.replaceChildren(new Option('Custom',''))
@@ -898,7 +921,9 @@ function installStudio(heading,grid,footer,createButton){
   side.classList.remove('open')
   load(saved)
   host.hidden=false
-  preset.focus()
+  find('main').scrollTop=0
+  if(host.classList.contains('office'))find('#wallpaper summary').focus()
+  else preset.focus()
  }
  function close(){
   host.hidden=true
@@ -953,9 +978,10 @@ function installStudio(heading,grid,footer,createButton){
  menu.className='sp-studio-menu'
  footer.prepend(menu)
  return active=>{
-  if(!active&&!host.hidden)close()
-  menu.hidden=!active
-  menu.style.display=active?'flex':'none'
+  if(!host.hidden)close()
+  host.classList.toggle('office',!active)
+  find('article').classList.toggle('office',!active)
+  find('#wallpaper').open=true
   document.body.classList.toggle('sp-on',active)
  }
 }
