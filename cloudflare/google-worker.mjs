@@ -1,0 +1,137 @@
+const site = 'https://sengsongsang.github.io'
+const scopes = {
+  mail: ['gmail.readonly', 'drive.metadata.readonly'],
+  calendar: ['calendar.events.readonly']
+}
+function randomBytes(size) {
+  return crypto.getRandomValues(new Uint8Array(size))
+}
+function encode(bytes) {
+  return btoa(String.fromCharCode(...bytes))
+}
+function decode(value) {
+  return Uint8Array.from(atob(value), char => char.charCodeAt(0))
+}
+async function seal(env, value, slot, opening = false) {
+  const encoder = new TextEncoder()
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode('STARPORT Google tokens ' + env.TOKEN_SECRET))
+  const key = await crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt', 'decrypt'])
+  const data = opening ? decode(value) : encoder.encode(value)
+  const iv = opening ? data.slice(0, 12) : randomBytes(12)
+  const params = {name: 'AES-GCM', iv, additionalData: encoder.encode(slot)}
+  if (opening) return new TextDecoder().decode(await crypto.subtle.decrypt(params, key, data.slice(12)))
+  const encrypted = await crypto.subtle.encrypt(params, key, data)
+  return encode([...iv, ...new Uint8Array(encrypted)])
+}
+async function token(env, params) {
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    body: new URLSearchParams({...params, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET})
+  })
+  return {ok: response.ok, ...(await response.json())}
+}
+function permitted(service, raw) {
+  const url = new URL(raw)
+  if (url.username || url.password || url.protocol !== 'https:' || url.port) return false
+  if (service === 2) return url.hostname === 'gmail.googleapis.com' &&
+    /^\/gmail\/v1\/users\/me\/(labels\/INBOX|messages(\/[a-zA-Z0-9_-]+)?)$/.test(url.pathname)
+  if (url.hostname !== 'www.googleapis.com') return false
+  if (service === 3) return ['/drive/v3/about', '/drive/v3/files'].includes(url.pathname)
+  return service === 4 && url.pathname === '/calendar/v3/calendars/primary/events'
+}
+const sessionLifetime = 30 * 24 * 60 * 60 * 1000
+const utf8 = new TextEncoder()
+
+async function sessionKey(env) {
+  return crypto.subtle.importKey('raw', utf8.encode('STARPORT device session: ' + env.ACCESS_SECRET), {name:'HMAC', hash:'SHA-256'}, false, ['sign','verify'])
+}
+
+async function issueSession(env) {
+  const expires = Date.now() + sessionLifetime
+  const payload = expires + '.' + encode(randomBytes(24))
+  const signature = await crypto.subtle.sign('HMAC', await sessionKey(env), utf8.encode(payload))
+  return {session:'device.'+payload+'.'+encode(new Uint8Array(signature)), expires}
+}
+
+async function validSession(env, value) {
+  const match = /^device\.(\d{13})\.([A-Za-z0-9+/]{32})\.([A-Za-z0-9+/]{43}=)$/.exec(value)
+  if (!match || Number(match[1]) <= Date.now()) return false
+  return crypto.subtle.verify('HMAC', await sessionKey(env), decode(match[3]), utf8.encode(match[1]+'.'+match[2]))
+}
+
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url)
+    const origin = request.headers.get('Origin')
+    const headers = {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': site, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Content-Type': 'application/json'}
+    const reply = (body, status = 200) => Response.json(body, {status, headers})
+    const redirect = env.GOOGLE_REDIRECT_URI
+    if (!env.DB || !redirect || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || env.TOKEN_SECRET?.length < 32 || !env.TOKEN_SECRET) return reply({error:'서버 설정 필요'}, 503)
+    let stage = 'request'
+    try {
+      if (request.method === 'GET' && url.pathname === '/google/callback') {
+        const code = url.searchParams.get('code')
+        const state = url.searchParams.get('state')
+        const entry = await env.DB.prepare('DELETE FROM google_pending WHERE state=? AND expires>? RETURNING slot').bind(state, Date.now()).first()
+        if (!code || !entry) return reply({error:'연결 요청이 만료되었거나 취소되었습니다.'}, 400)
+        const result = await token(env, {code, redirect_uri: redirect, grant_type: 'authorization_code'})
+        if (!result.ok || !result.refresh_token) return reply({error:'오프라인 권한이 필요합니다.'}, 400)
+        const account = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {headers:{Authorization:'Bearer '+result.access_token}})
+        const profile = await account.json()
+        const expected = entry.slot === 'mail' ? env.MAIL_ACCOUNT : env.CALENDAR_ACCOUNT
+        if (!account.ok || profile.email_verified !== true || !expected || profile.email?.toLowerCase() !== expected.toLowerCase()) return reply({error:'설정된 Google 계정을 선택해 주세요.'}, 403)
+        const granted = new Set((result.scope || '').split(' '))
+        if (!scopes[entry.slot].every(scope => granted.has('https://www.googleapis.com/auth/'+scope))) return reply({error:'필요한 읽기 권한을 승인해 주세요.'}, 403)
+        const sealed = await seal(env, result.refresh_token, entry.slot)
+        await env.DB.prepare('INSERT INTO google_links VALUES (?,?,?) ON CONFLICT(slot) DO UPDATE SET email=excluded.email,sealed=excluded.sealed').bind(entry.slot, profile.email, sealed).run()
+        return new Response('Google 연결 완료. 이 창을 닫고 STARPORT에서 연결 확인을 눌러 주세요.', {headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}})
+      }
+      if (origin !== site) return reply({}, 403)
+      if (request.method === 'OPTIONS') return new Response(null,{status:204,headers})
+      if (request.method !== 'POST' || !env.ACCESS_SECRET || env.ACCESS_SECRET.length < 32) return reply({},403)
+      const authorization = request.headers.get('Authorization') || ''
+      const credential = authorization.startsWith('Bearer ') ? authorization.slice(7) : ''
+      const passwordMatch = credential === env.ACCESS_SECRET
+      if (!passwordMatch && !(await validSession(env, credential))) return reply({},403)
+      const {action, slot, service, target} = await request.json()
+      if (action === 'remember') return passwordMatch ? reply(await issueSession(env)) : reply({},403)
+      if (action === 'status') return reply((await env.DB.prepare('SELECT slot,email FROM google_links').all()).results)
+      if (action === 'connect' && Object.hasOwn(scopes, slot)) {
+        const state = encode(randomBytes(32))
+        await env.DB.prepare('DELETE FROM google_pending WHERE expires<=? OR slot=?').bind(Date.now(),slot).run()
+        await env.DB.prepare('INSERT INTO google_pending VALUES (?,?,?)').bind(state,slot,Date.now()+600000).run()
+        const query = new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:redirect,response_type:'code',access_type:'offline',prompt:'consent select_account',state,scope:['openid','email',...scopes[slot].map(s=>'https://www.googleapis.com/auth/'+s)].join(' ')})
+        return reply({url:'https://accounts.google.com/o/oauth2/v2/auth?'+query})
+      }
+      if (action === 'disconnect' && Object.hasOwn(scopes, slot)) {
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM google_pending WHERE slot=?').bind(slot),
+          env.DB.prepare('DELETE FROM google_links WHERE slot=?').bind(slot)
+        ])
+        return reply({})
+      }
+      if (action !== 'read' || ![2,3,4].includes(service) || !permitted(service,target)) return reply({},400)
+      const group = service === 4 ? 'calendar' : 'mail'
+      const row = await env.DB.prepare('SELECT sealed FROM google_links WHERE slot=?').bind(group).first()
+      if (!row) return reply({},401)
+      stage = 'decrypt'
+      const refresh_token = await seal(env,row.sealed,group,true)
+      stage = 'refresh'
+      const access = await token(env,{refresh_token,grant_type:'refresh_token'})
+      if (!access.ok || !access.access_token) {
+        if (access.error !== 'invalid_grant') { console.error('Google refresh rejected', ['invalid_client','unauthorized_client','invalid_request','temporarily_unavailable'].includes(access.error) ? access.error : 'unknown'); return reply({},502) }
+        await env.DB.prepare('DELETE FROM google_links WHERE slot=? AND sealed=?').bind(group,row.sealed).run()
+        return reply({},401)
+      }
+      stage = 'google_api'
+      const response = await fetch(target,{redirect:'error',headers:{Authorization:'Bearer '+access.access_token}})
+      if (!response.ok) console.error("Google API status", service, response.status)
+      return new Response(response.body,{headers,status:response.status})
+    } catch (error) {
+      console.error("Google sync failed", stage, error?.name)
+      return reply({error:'Google 연결 요청 실패'},502)
+    }
+  }
+}
+
