@@ -1,3 +1,44 @@
+// Each unlocked tab has its own deadline. Background timers may be suspended.
+function installIdleLock(){
+ const limit=10*60*1000
+ let last=Date.now(),start=performance.now(),timer,locked=false
+ const elapsed=()=>Math.max(Date.now()-last,performance.now()-start)
+ function lock(idle=true){
+  if(locked)return
+  locked=true
+  clearTimeout(timer)
+  // Remove private UI, including open dialogs, before waiting for navigation.
+  document.documentElement.replaceChildren()
+  try{if(idle)sessionStorage.setItem('starport.idleLock','1')}catch{}
+  location.reload()
+ }
+ function check(){
+  if(locked)return
+  const remaining=limit-elapsed()
+  if(remaining<=0)return lock()
+  clearTimeout(timer)
+  timer=setTimeout(check,remaining)
+ }
+ function activity(event){
+  if(!event.isTrusted||document.hidden)return
+  if(locked||elapsed()>=limit){
+   event.stopImmediatePropagation()
+   if(event.cancelable&&event.type!=='wheel'&&!event.type.startsWith('touch'))event.preventDefault()
+   lock()
+   return
+  }
+  last=Date.now()
+  start=performance.now()
+ }
+ for(const name of ['pointerdown','pointermove','click','keydown','input','wheel','touchstart','touchmove']){
+  window.addEventListener(name,activity,{capture:true,passive:['wheel','touchstart','touchmove'].includes(name)})
+ }
+ document.addEventListener('visibilitychange',check)
+ window.addEventListener('focus',check)
+ window.addEventListener('pageshow',event=>event.persisted?lock(false):check())
+ check()
+}
+installIdleLock()
 const $=s=>document.querySelector(s),btn=(s,f)=>$(s).onclick=f, services=[
 ['ChatGPT','✧','#77ebcf','https://chatgpt.com/','오늘 할 일을 우선순위별로 정리해 줘'],
 ['MUSE','∞','#c7a1ff','https://muse.ai/','신곡 콘셉트를 세 가지 제안해 줘'],
@@ -326,7 +367,7 @@ log.unshift(new Date().toLocaleTimeString()+' · '+name+' · '+action)
 }catch(err){if(i<2&&endpoint||i>=2)status(i,false);answer=err.message}
 finally{if(i===current)out.textContent=answer||'검색 결과가 없습니다.';$('#run').disabled=false}
 }
-window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()})
+
 
 // Private records stay in this browser.
 let prefs={},vaultReady=false

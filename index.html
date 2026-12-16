@@ -40,6 +40,11 @@ async function unlockKeys(keys){
 }
 const biometric=document.querySelector('#biometric')
 let attempt
+let idleLocked=false
+try{
+ idleLocked=sessionStorage.getItem('starport.idleLock')==='1'
+ sessionStorage.removeItem('starport.idleLock')
+}catch{}
 async function setupUnlock(){
  const pk=await import('./passkey.mjs?v=1')
  if(!pk.registered())return
@@ -59,10 +64,11 @@ async function setupUnlock(){
    if(!controller.signal.aborted)msg.textContent=pk.explain(e)
   }finally{attempt=null;biometric.disabled=false}
  }
- if(!button.disabled&&!field.value&&!userId.value&&document.visibilityState==='visible'&&
+ if(!idleLocked&&!button.disabled&&!field.value&&!userId.value&&document.visibilityState==='visible'&&
    (matchMedia('(display-mode: standalone)').matches||matchMedia('(pointer: coarse)').matches))biometric.click()
 }
 const userId=document.querySelector('#userId'),field=document.querySelector('#pin'),button=document.querySelector('button'),msg=document.querySelector('p')
+if(idleLocked)msg.textContent='10분 동안 사용하지 않아 잠겼습니다.'
 setupUnlock().catch(()=>{})
 document.querySelector('form').addEventListener('input',()=>attempt?.abort())
 field.oninput=()=>{field.value=field.value.replace(/[^0-9]/g,'');msg.textContent=''}
@@ -84,7 +90,7 @@ showOffice(page)
 function showOffice(page){
 field.value=''
 const appScript = /<script>\s*const \$=s=>document\.querySelector\(s\),btn=[\s\S]*?<\/script>/;
-page = page.replace(appScript, '<script src="./app.js?v=56e235a"><\/script>');
+page = page.replace(appScript, '<script src="./app.js?v=0a32823"><\/script>');
 page=page.replace(/<\/head>/i,'<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" href="./icons/starport-64.png"><link rel="apple-touch-icon" href="./icons/starport-180.png"><meta name="theme-color" content="#091416"></head>')
 document.open();document.write(page);document.close()
 }
