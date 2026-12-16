@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s),btn=(s,f)=>$(s).onclick=f, services=[
 ['ChatGPT','✧','#77ebcf','https://chatgpt.com/','오늘 할 일을 우선순위별로 정리해 줘'],
-['Muse · Meta','∞','#c7a1ff','https://muse.ai/','신곡 콘셉트를 세 가지 제안해 줘'],
+['MUSE','∞','#c7a1ff','https://muse.ai/','신곡 콘셉트를 세 가지 제안해 줘'],
 ['Gmail','✉','#ff998d','https://mail.google.com/','is:unread newer_than:7d'],
 ['Google Drive','△','#8fc6ff','https://drive.google.com/','회의록']]
 let current=0,log=[],tokens={},client='',endpoint='',password=''
@@ -57,8 +57,8 @@ const verified=[false,false,false,false]
 function status(i,ok){
  verified[i]=ok
  const dot=$('#dot'+i)
- dot.classList.toggle('on',ok)
- dot.title=ok?'연결됨':'미연결 또는 확인 필요'
+ dot.classList.toggle('on',i===1||ok)
+ dot.title=i===1?'메뉴 사용 가능 · 서버 연결 여부와 무관':ok?'연결됨':'미연결 또는 확인 필요'
  dot.parentElement.setAttribute('aria-label',(i===4?'캘린더':services[i][0])+' · '+dot.title)
 }
 services.forEach(([name],i)=>{
@@ -648,7 +648,7 @@ async function openSecurity(){
  panel.append(host)
  dlg.addEventListener('close',()=>host.remove(),{once:true})
  try{
-  const {securityCenter}=await import('./security.mjs?v=1')
+  const {securityCenter}=await import('./security.mjs?v=2')
   if(!host.isConnected)return
   securityCenter(host,async(payload,password)=>{
    if(syncOrigin!==officialSyncOrigin||!syncSecret)throw Object.assign(new Error(),{status:403})

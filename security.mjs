@@ -24,10 +24,12 @@ export function securityCenter(host,request,settings,logout){
  [role=status]:empty{display:none}
  @media(max-width:500px){.item{flex-wrap:wrap;gap:4px}.bar{padding:12px}strong{font-size:17px}button{padding:8px}}
  </style>
+ <div id="passkey"></div>
  <div class="bar"><div><strong>동기화 보안</strong><small>Google · 가계부</small></div><button id="reload">새로고침</button></div>
  <nav><button>기억된 기기</button><button>인증 기록</button></nav>
  <p role="status"></p><section></section><div id="confirm"></div><p id="note"></p>`
  const get=s=>root.querySelector(s)
+ setupPasskey(get('#passkey')).catch(()=>{get('#passkey').textContent='패스키 설정을 열지 못했습니다.'})
  const list=get('section'),notice=get('[role=status]'),confirmBox=get('#confirm')
  const tabs=[...root.querySelectorAll('nav button')]
  const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
@@ -123,4 +125,52 @@ export function securityCenter(host,request,settings,logout){
  get('#reload').onclick=()=>load()
  render()
  load()
+}
+async function setupPasskey(container){
+ const pk=await import('./passkey.mjs?v=1')
+ container.innerHTML=`<div class="item"><div><b>생체인증 · 패스키</b><small></small></div><button type="button"></button></div><div></div>`
+ const button=container.querySelector('button'),state=container.querySelector('small'),area=container.lastElementChild
+ let supported=false
+ try{supported=await pk.available()}catch{}
+ function refresh(){
+  const active=pk.registered()
+  state.textContent=active?'이 브라우저에서 사용 중':supported?'지문 또는 기기 화면 잠금으로 열기':'이 브라우저에서는 등록을 지원하지 않습니다.'
+  button.textContent=active?'등록 해제':'생체인증 등록'
+  button.disabled=!active&&!supported
+ }
+ refresh()
+ button.onclick=()=>{
+  if(pk.registered()){
+   if(confirm('이 브라우저에서 패스키 잠금 해제를 끌까요? 기기의 패스키 관리 앱에 저장된 항목은 별도로 삭제할 수 있습니다.')){
+    pk.remove()
+    refresh()
+   }
+   return
+  }
+  if(area.firstChild){area.replaceChildren();return}
+  area.innerHTML=`<form><label>현재 STARPORT PIN<input type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required></label><small>개인 기기에서만 등록하세요. 등록과 확인 과정에서 시스템 인증이 두 번 뜰 수 있어요.</small><button>등록 시작</button><p role="status"></p></form>`
+  const form=area.firstChild,input=form.querySelector('input'),status=form.querySelector('p')
+  input.focus()
+  form.onsubmit=async event=>{
+   event.preventDefault()
+   if(button.disabled)return
+   const controller=new AbortController()
+   const dialog=container.getRootNode().host.closest('dialog')
+   const abort=()=>controller.abort()
+   dialog.addEventListener('close',abort,{once:true})
+   button.disabled=form.querySelector('button').disabled=true
+   status.textContent='본인 인증을 진행해 주세요.'
+   try{
+    const pending=window.starportEnroll(input.value,controller.signal)
+    input.value=''
+    await pending
+    area.replaceChildren()
+   }catch(e){status.textContent=e.name==='OperationError'?'PIN을 확인하고 다시 시도하세요.':pk.explain(e)}
+   finally{
+    dialog.removeEventListener('close',abort)
+    form.querySelector('button').disabled=false
+    refresh()
+   }
+  }
+ }
 }
