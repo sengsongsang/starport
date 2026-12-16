@@ -126,6 +126,34 @@ function setupDialogs(){
   border:1px solid #d6ede935;border-radius:22px;box-shadow:inset 0 1px #ffffff17,0 24px 80px #0009;
   max-height:92dvh;overflow:auto;box-sizing:border-box
  }
+ body dialog #panel .sp-mail{min-width:0;width:100%;font:15px/1.5 system-ui}
+ body dialog #panel .sp-mail [hidden]{display:none!important}
+ body dialog #panel .sp-mail-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+ body dialog #panel .sp-mail-actions button{
+  margin:0;flex:none;width:auto;min-height:38px;padding:8px 12px;border:1px solid #c8eeea26;
+  border-radius:10px;font:600 14px system-ui;background:#edfaff08;color:#d0e0df
+ }
+ body dialog #panel .sp-mail-actions button:is(:hover,[aria-pressed=true]){color:#61f1cb;background:#43edbe1c;border-color:#43edbe55}
+ body dialog #panel #mailConnect{margin-left:auto}
+ .sp-mail-stats{display:grid;grid-template-columns:2fr 3fr;gap:10px;margin:18px 0}
+ .sp-mail-stats>div{border:1px solid #cdf8ee21;background:#0a181b66;border-radius:15px;padding:14px;color:#abc0c0;font-size:13px}
+ body dialog #panel .sp-mail-stats output{display:block;margin-top:5px;color:#f2fcfb;font-size:clamp(15px,2vw,21px);font-weight:650}
+ body dialog #panel .sp-mail-stats #unread{color:#60edc7}
+ .sp-mail-actions strong{margin-right:auto}
+ body dialog #panel #sp-inbox{margin:10px 0 0;color:#b6c8c8}
+ body dialog #panel #sp-inbox a{display:flex;align-items:center;gap:10px;padding:12px 4px;border-top:1px solid #e6fffd17;color:#c0cecf;text-decoration:none}
+ #sp-inbox a::before{content:'';flex:none;width:7px;height:7px;border-radius:50%}
+ #sp-inbox a.unread::before{background:#58edc4}
+ #sp-inbox a.unread span{color:#fff;font-weight:650}
+ #sp-inbox a:hover{background:#63fbd30d}
+ #sp-inbox span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ body dialog #panel #sp-inbox small{position:static;flex:none;margin-left:auto;color:#abc0c0;font:13px system-ui}
+ #mailWriting{padding-top:14px}
+ @media(max-width:520px){
+  body dialog #panel .sp-mail-actions button{font-size:13px;padding:7px}
+  .sp-mail-stats>div{padding:10px}
+  .sp-mail-actions strong{font-size:14px}
+ }
  body dialog::backdrop{background:#040a0c99;backdrop-filter:blur(6px)}
  body dialog :is(header,h2,#panel){background:transparent;color:#f0faf7;border-color:#ffffff1f}
  body dialog #panel :is(input,select,textarea,button){
@@ -361,7 +389,53 @@ async function verifyGoogle(i){
  try{const data=await read(i===2?gmailURL:driveURL,i);if(tokens[i]===token)return data}
  catch{if(tokens[i]===token)status(i,false)}
 }
+let inboxRequest=0
+async function recentInbox(){
+ const list=$('#sp-inbox')
+ if(!list)return
+ const request=++inboxRequest
+ const current=()=>list.isConnected&&request===inboxRequest
+ if(!tokens[2]){
+  list.textContent='Gmail을 연결하면 최근 받은편지가 표시됩니다.'
+  return
+ }
+ list.textContent='최근 받은편지를 불러오는 중…'
+ const root='https://gmail.googleapis.com/gmail/v1/users/me/messages'
+ try{
+  const result=await read(root+'?labelIds=INBOX&maxResults=5&fields=messages(id)',2)
+  if(!current())return
+  const messages=(result.messages||[]).slice(0,5)
+  if(!messages.length){list.textContent='받은편지함이 비어 있습니다.';return}
+  const details=await Promise.allSettled(messages.map(({id})=>read(root+'/'+encodeURIComponent(id)+
+   '?format=metadata&metadataHeaders=Subject&fields=payload(headers),labelIds,internalDate',2)))
+  if(!current())return
+  const format=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric'})
+  list.replaceChildren()
+  details.forEach((entry,i)=>{
+   const mail=entry.value
+   const link=document.createElement('a')
+   const account=mailAccount?'?authuser='+encodeURIComponent(mailAccount):''
+   link.href='https://mail.google.com/mail/'+account+'#inbox/'+encodeURIComponent(messages[i].id)
+   link.target='_blank'
+   link.rel='noopener noreferrer'
+   const title=document.createElement('span')
+   title.textContent=mail?(mail.payload?.headers?.find(h=>h.name.toLowerCase()==='subject')?.value||'(제목 없음)'):'제목 조회 실패 · Gmail에서 열기'
+   link.title=title.textContent
+   const unread=mail?.labelIds?.includes('UNREAD')
+   link.classList.toggle('unread',!!unread)
+   link.setAttribute('aria-label',(unread?'읽지 않음 · ':'')+title.textContent+' · Gmail에서 열기')
+   const date=document.createElement('small')
+   const received=new Date(Number(mail?.internalDate))
+   date.textContent=(Number.isFinite(received.getTime())?format.format(received)+' ':'')+'↗'
+   link.append(title,date)
+   list.append(link)
+  })
+ }catch{
+  if(current())list.textContent='받은편지를 불러오지 못했습니다. 새로고침하거나 Google 연결을 확인하세요.'
+ }
+}
 async function stats(){
+ recentInbox()
  const a=$('#unread'),b=$('#quota')
  await Promise.all([2,3].map(async i=>{
  const dest=i===2?a:b
@@ -502,15 +576,42 @@ btn('#handoff',async()=>{
 })
 async function mailPanel(only=false){
  await ready;show(only?'Google 통합 연결':'Gmail')
- panel.innerHTML='<label>Google 계정 · 선택 입력<input id="mailAddress" type="email" placeholder="name@gmail.com" autocomplete="email"></label><div class="scope"><label><input type="checkbox" checked id="scope0">Gmail</label><label><input type="checkbox" checked id="scope1">Drive 목록</label></div><div class="row"><button class="go" id="authorize">Gmail·Drive 연결</button><button id="detach">연결 해제</button></div><p role="status" id="mailStatus"></p><details id="googleConfig" hidden><input id="webId"></details><div class="row"><div class="metric">받은편지함 · 읽지 않음<output id="unread"></output></div><div class="metric">Google 전체 저장용량<output id="quota"></output></div></div><div class="row"><button id="refresh">새로고침</button><button id="connect">연결 설정</button><button id="search">메일 검색</button></div><label>이메일 양식<select id="template"><option value="0">일반</option><option value="1">업무 요청</option><option value="2">회신</option><option value="3">직접 작성</option></select></label><div class="row"><label>말투<select id="tone"><option>정중하게</option><option>간결하게</option><option>친근하게</option></select></label><label>제목 접두어<input id="prefix"></label></div><label>본문<textarea rows="4" id="bodyText"></textarea></label><label>서명<input id="signature"></label><label>작성 규칙<textarea id="rules" placeholder="예: 일정과 요청 사항을 먼저 쓰기"></textarea></label><p id="reference"></p><div class="row"><button class="go" id="saveMail">양식 저장</button><button id="compose">Gmail 초안 열기 ↗</button></div><p id="note" role="status"></p>'+hint
- if(only){panel.innerHTML='<div class="row"><a target="_blank" rel="noopener" href="https://mail.google.com/">Gmail ↗</a><a target="_blank" rel="noopener" href="https://drive.google.com/">Drive ↗</a><a target="_blank" rel="noopener" href="https://calendar.google.com/">Calendar ↗</a></div><p>메일·파일 계정과 일정 계정을 각각 연결하세요.</p>'+panel.innerHTML.split('</details>')[0]+'</details>'+calButtons+'<p>메일 읽기, 파일 목록, 일정 조회만 요청합니다. 동기화 서버를 사용하면 저장된 연결을 불러올 수 있습니다.</p><p id="note"></p>';setupMail();return}
- setupMail();stats();btn('#refresh',stats);btn('#connect',()=>$('#settings').click());btn('#search',()=>{dlg.close();focusCommand()})
+ if(only){panel.innerHTML='<div class="row"><a target="_blank" rel="noopener" href="https://mail.google.com/">Gmail ↗</a><a target="_blank" rel="noopener" href="https://drive.google.com/">Drive ↗</a><a target="_blank" rel="noopener" href="https://calendar.google.com/">Calendar ↗</a></div><p>메일·파일 계정과 일정 계정을 각각 연결하세요.</p>'+'<label>Google 계정 · 선택 입력<input id="mailAddress" type="email" placeholder="name@gmail.com" autocomplete="email"></label><div class="scope"><label><input type="checkbox" checked id="scope0">Gmail</label><label><input type="checkbox" checked id="scope1">Drive 목록</label></div><div class="row"><button class="go" id="authorize">Gmail·Drive 연결</button><button id="detach">연결 해제</button></div><p role="status" id="mailStatus"></p><details id="googleConfig" hidden><input id="webId"></details>'+calButtons+'<p>메일 읽기, 파일 목록, 일정 조회만 요청합니다. 동기화 서버를 사용하면 저장된 연결을 불러올 수 있습니다.</p><p id="note"></p>';setupMail();return}
+ panel.innerHTML=`<div class="sp-mail">
+  <div class="sp-mail-actions">
+   <button id="inboxTab" aria-pressed="true">받은편지함</button>
+   <button id="writingTab" aria-pressed="false">작성 설정</button>
+   <button id="mailConnect">Google 연결</button>
+  </div>
+  <div id="mailOverview">
+   <div class="sp-mail-stats">
+    <div>읽지 않은 메일<output id="unread"></output></div>
+    <div>Google 저장공간<output id="quota"></output></div>
+   </div>
+   <div class="sp-mail-actions"><strong>최근 받은편지</strong><button id="search">메일 검색</button><button id="refresh">새로고침</button></div>
+   <div id="sp-inbox" role="status"></div>
+  </div>
+  <div id="mailWriting" hidden><label>이메일 양식<select id="template"><option value="0">일반</option><option value="1">업무 요청</option><option value="2">회신</option><option value="3">직접 작성</option></select></label><div class="row"><label>말투<select id="tone"><option>정중하게</option><option>간결하게</option><option>친근하게</option></select></label><label>제목 접두어<input id="prefix"></label></div><label>본문<textarea rows="4" id="bodyText"></textarea></label><label>서명<input id="signature"></label><label>작성 규칙<textarea id="rules" placeholder="예: 일정과 요청 사항을 먼저 쓰기"></textarea></label><p id="reference"></p><div class="row"><button class="go" id="saveMail">양식 저장</button><button id="compose">Gmail 초안 열기 ↗</button></div><p id="note" role="status"></p>${hint}</div>
+ </div>`
+ function switchTab(writing){
+  $('#mailOverview').hidden=writing
+  $('#mailWriting').hidden=!writing
+  $('#inboxTab').setAttribute('aria-pressed',String(!writing))
+  $('#writingTab').setAttribute('aria-pressed',String(writing))
+  panel.scrollTop=0
+ }
+ btn('#inboxTab',()=>switchTab(false))
+ btn('#writingTab',()=>switchTab(true))
+ btn('#mailConnect',()=>mailPanel(true))
+ btn('#refresh',stats)
+ btn('#search',()=>{dlg.close();select(2);focusCommand()})
+ stats()
  const fields=['tone','prefix','bodyText','signature','rules'],picker=$('#template')
  const drafts=[['','안녕하세요.\n\n\n감사합니다.'],['[요청] ','안녕하세요.\n\n요청 사항\n희망 일정\n\n감사합니다.'],['Re: ','안녕하세요.\n보내주신 내용 확인했습니다.\n\n감사합니다.'],['','']].map(([prefix,bodyText],i)=>prefs['mail'+i]||{prefix,bodyText,tone:'정중하게'})
  let n=prefs.lastMail||0;picker.value=n
  function render(){for(const id of fields)$('#'+id).value=drafts[n][id]||''}
  render();picker.onchange=()=>{drafts[n]=values(fields);n=+picker.value;render();note('')}
- $('#reference').textContent=[prefs.common,prefs.rule2,'말투와 규칙은 작성 참고용이며 초안에는 본문과 서명만 들어갑니다.'].filter(Boolean).join('\n')
+ $('#reference').textContent=[prefs.common,prefs.rule2,'Gmail 초안에 제목 접두어, 본문, 서명이 들어갑니다. 말투와 작성 규칙은 참고용입니다.'].filter(Boolean).join('\n')
  btn('#saveMail',()=>persist({['mail'+n]:values(fields),lastMail:n}))
  btn('#compose',()=>{const f=values(fields);window.open('https://mail.google.com/mail/?view=cm&fs=1&'+new URLSearchParams({...(mailAccount?{authuser:mailAccount}:{}),su:f.prefix,body:[f.bodyText,f.signature].filter(Boolean).join('\n\n')}),'_blank','noopener,noreferrer')})
 }
@@ -604,7 +705,10 @@ async function restoreGoogle(login=false) {
   }
  }
  await Promise.allSettled([verifyGoogle(2),verifyGoogle(3),tokens[4] && read(calRoot+'?maxResults=1',4)])
- if(generation===syncGeneration) summaryGoogle()
+ if(generation===syncGeneration){
+  summaryGoogle()
+  if($('#unread'))stats()
+ }
 }
 
 function bindGoogleSync(slot,start,stop,message) {
