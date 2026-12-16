@@ -24,7 +24,7 @@ export async function openLedger(panel,credential){
  article{display:grid;grid-template-columns:1fr auto 42px;align-items:center;gap:6px;border-bottom:1px solid #ffffff18;padding:9px 0}
  article small{display:block;color:#a6c4bf;margin-top:3px}
  article b{font-variant-numeric:tabular-nums;max-width:38vw;text-align:right}
- article>button{font-size:21px;background:transparent}
+ article>button{display:grid;place-items:center;background:transparent}
  article .line{grid-column:1/-1}
  article .line button:last-child{color:#ffaca8}
  .line[hidden]{display:none}
@@ -117,7 +117,7 @@ export async function openLedger(panel,credential){
    message.textContent=e instanceof TypeError?'연결을 확인하고 다시 열어 저장 여부를 확인해 주세요.':e.message
   }finally{busy=false;host.inert=false}
  }
- let grouped=false,scroll=0
+ let grouped=false,byMonth=false,scroll=0
  let chartOpen=false
  function icon(paths){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
@@ -172,11 +172,13 @@ export async function openLedger(panel,credential){
   }
   return calendar
  }
- function distribution(rows,toolbar){
+ const monthLabel=x=>Number(x.date.slice(5,7))+'월'
+ function distribution(rows,toolbar,monthlyBreakdown){
   const sums=new Map()
   let gross=0
   for(const x of rows)if(x.amount>0){
-   sums.set(x.category,(sums.get(x.category)||0)+x.amount)
+   const key=monthlyBreakdown?monthLabel(x):x.category
+   sums.set(key,(sums.get(key)||0)+x.amount)
    gross+=x.amount
   }
   const chart=node('div','')
@@ -193,7 +195,7 @@ export async function openLedger(panel,credential){
   const colors=['#46e6bc','#76baff','#fed27f','#eb9bbc','#7ce2e6','#acb8fa','#c3e986']
   const stops=[]
   let running=0
-  for(const [name,amount] of [...sums].sort((a,b)=>b[1]-a[1])){
+  for(const [name,amount] of [...sums].sort((a,b)=>monthlyBreakdown?parseInt(a[0])-parseInt(b[0]):b[1]-a[1])){
    const i=stops.length
    const color=colors[i]||'hsl('+Math.round(i*137.508%360)+' 60% 68%)'
    const start=running/gross*100
@@ -230,7 +232,7 @@ export async function openLedger(panel,credential){
   const actions=node('div','')
   actions.className='line'
   actions.hidden=true
-  const more=button('⋯',()=>{
+  const more=button('',()=>{
    const opening=actions.hidden
    for(const other of main.querySelectorAll('article button[aria-expanded=true]')){
     other.nextElementSibling.hidden=true
@@ -240,6 +242,7 @@ export async function openLedger(panel,credential){
    more.setAttribute('aria-expanded',String(opening))
    if(opening)actions.scrollIntoView({block:'nearest'})
   })
+  more.append(icon('<g fill="currentColor" stroke="none"><circle cx="12" cy="4" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="20" r="2"/></g>'))
   more.setAttribute('aria-label',x.date+' '+x.category+' 내역 메뉴')
   more.setAttribute('aria-expanded','false')
   const edit=button('수정',()=>{
@@ -365,43 +368,54 @@ export async function openLedger(panel,credential){
    const split=node('div',''),listPanel=node('div','')
    split.className='split'
    listPanel.className='rows'
-   split.append(distribution(rows,toolbar),listPanel)
+   split.append(distribution(rows,toolbar,view===2&&byMonth),listPanel)
    toolbar.append(node('strong','총 지출 '+won(total(rows))))
    main.append(toolbar,calendar,split)
-   if(view===1){
-    const tabs=node('div','')
-    tabs.className='line'
-    for(const [title,mode] of [['최신순 · '+rows.length+'건',false],['유형별',true]]){
-     const tab=button(title,()=>{grouped=mode;render()})
-     tab.setAttribute('aria-pressed',String(grouped===mode))
-     tabs.append(tab)
-    }
-    listPanel.append(tabs)
-    if(!grouped){
-     const feed=node('div','')
-     feed.className='feed'
-     if(!rows.length)feed.append(node('p','이 달에는 지출 내역이 없습니다.'))
-     for(const x of rows)feed.append(transaction(x,x.index))
-     listPanel.append(feed)
-     feed.scrollTop=scroll
-     return
-    }
+   const tabs=node('div','')
+   tabs.className='line'
+   const monthly=view===1
+   const options=monthly?['최신순 · '+rows.length+'건','유형별']:['유형별','월별']
+   options.forEach((title,i)=>{
+    const tab=button(title,()=>{
+     if(monthly)grouped=Boolean(i)
+     else byMonth=Boolean(i)
+     render()
+    })
+    tab.setAttribute('aria-pressed',String((monthly?grouped:byMonth)===Boolean(i)))
+    tabs.append(tab)
+   })
+   listPanel.append(tabs)
+   if(monthly&&!grouped){
+    const feed=node('div','')
+    feed.className='feed'
+    if(!rows.length)feed.append(node('p','이 달에는 지출 내역이 없습니다.'))
+    for(const x of rows)feed.append(transaction(x,x.index))
+    listPanel.append(feed)
+    feed.scrollTop=scroll
+    return
    }
-   for(const [label,key] of [['지출 종류','category'],['고정 여부','fixed'],['결제 방식','payment'],['소비 형태','purpose']]){
+   const monthlyBreakdown=!monthly&&byMonth
+   const sections=monthlyBreakdown?[['월별 지출','month']]:[['지출 종류','category'],['고정 여부','fixed'],['결제 방식','payment'],['소비 형태','purpose']]
+   for(const [label,key] of sections){
     listPanel.append(node('h4',label))
     const groups=new Map()
+    if(monthlyBreakdown)for(let i=1;i<=12;i++)groups.set(i+'월',[])
     for(const x of rows){
-     if(!groups.has(x[key]))groups.set(x[key],[])
-     groups.get(x[key]).push(x)
+     const name=monthlyBreakdown?monthLabel(x):x[key]
+     if(!groups.has(name))groups.set(name,[])
+     groups.get(name).push(x)
     }
-    for(const [name,list] of [...groups].sort((a,b)=>total(b[1])-total(a[1]))){
+    const ordered=monthlyBreakdown?groups:[...groups].sort((a,b)=>total(b[1])-total(a[1]))
+    for(const [name,list] of ordered){
      const details=document.createElement('details')
      const summary=node('summary',name+' · '+list.length+'건')
      summary.append(node('b',won(total(list))))
      details.append(summary)
      details.ontoggle=()=>{
-      if(details.open&&details.childElementCount===1)
+      if(details.open&&details.childElementCount===1){
+       if(!list.length)details.append(node('p','이 달에는 지출 내역이 없습니다.'))
        for(const x of list)details.append(transaction(x,x.index))
+      }
      }
      listPanel.append(details)
     }
