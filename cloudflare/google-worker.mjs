@@ -72,6 +72,37 @@ async function updateDevice(env, hash, revoke) {
   return row
 }
 
+function clientInfo(request){
+  const agent=request.headers.get('user-agent')||''
+  const os=/Android/.test(agent)?'Android':/iPhone|iPad/.test(agent)?'iOS':/Windows/.test(agent)?'Windows':/Macintosh/.test(agent)?'macOS':/Linux/.test(agent)?'Linux':'기기 미상'
+  const browser=/Edg/.test(agent)?'Edge':/SamsungBrowser/.test(agent)?'Samsung Internet':/Firefox|FxiOS/.test(agent)?'Firefox':/Chrome|CriOS/.test(agent)?'Chrome':/Safari/.test(agent)?'Safari':'브라우저 미상'
+  const ip=request.headers.get('CF-Connecting-IP')||''
+  const masked=/^\d+\.\d+\.\d+\.\d+$/.test(ip)?ip.split('.').slice(0,2).join('.')+'.*.*':
+    /^[a-f0-9]+:[a-f0-9]+:/i.test(ip)?ip.split(':').slice(0,2).join(':')+':…':''
+  return [os+' · '+browser,[request.cf?.country,masked].filter(Boolean).join(' · ')]
+}
+
+async function audit(db,request,kind,subject=null){
+  try{
+    const now=Date.now()
+    await db.prepare('INSERT INTO security_events(happened,kind,subject,client,location) VALUES(?,?,?,?,?)')
+      .bind(now,kind,subject,...clientInfo(request)).run()
+    await db.prepare('DELETE FROM security_events WHERE happened<=? OR id<=(SELECT MAX(id)-100 FROM security_events)')
+      .bind(now-sessionLifetime).run()
+  }catch{console.error('Security event unavailable')}
+}
+
+async function overview(db,device){
+  const now=Date.now()
+  const {results:devices}=await db.prepare(`SELECT d.rowid AS id,d.expires,d.session_hash=? AS current,
+    e.client,e.location FROM device_sessions d LEFT JOIN security_events e
+    ON e.id=(SELECT MAX(id) FROM security_events WHERE subject=d.session_hash AND kind IN ('remember','resume'))
+    WHERE d.expires>? ORDER BY current DESC,d.expires DESC`).bind(device,now).all()
+  const {results:events}=await db.prepare(`SELECT happened,kind,client,location FROM security_events
+    WHERE happened>? ORDER BY id DESC LIMIT 30`).bind(now-sessionLifetime).all()
+  return {devices:devices.map(row=>({...row,last:row.expires-sessionLifetime})),events}
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
@@ -107,13 +138,32 @@ export default {
       const passwordMatch = credential === env.ACCESS_SECRET
       const device = passwordMatch ? null : await deviceSession(env,credential)
       if (!passwordMatch && !device) return reply({},403)
-      const {action, slot, service, target} = await request.json()
+      const {action, slot, service, target, id, expires, opening, login} = await request.json()
+      if (action === 'security') return reply(await overview(env.DB,device))
+      if (action === 'revokeDevice') {
+        if (!passwordMatch) return reply({},403)
+        if (!Number.isSafeInteger(id)||!Number.isSafeInteger(expires)) return reply({},400)
+        const removed=await env.DB.prepare('UPDATE device_sessions SET expires=0 WHERE rowid=? AND expires=? AND expires>? RETURNING session_hash')
+          .bind(id,expires,Date.now()).first()
+        if (!removed) return reply({},409)
+        await audit(env.DB,request,'revoke',removed.session_hash)
+        return reply({ok:true})
+      }
       if (action === 'renew' || action === 'forget') {
         if (!device) return reply({},403)
         const updated = await updateDevice(env,device,action === 'forget')
+        if (updated && (opening===true||action==='forget')) await audit(env.DB,request,action==='forget'?'forget':'resume',device)
         return updated ? reply(updated) : reply({},403)
       }
-      if (action === 'remember') return passwordMatch ? reply(await issueSession(env)) : reply({},403)
+      if (action === 'remember') {
+        if (!passwordMatch) return reply({},403)
+        const saved=await issueSession(env)
+        const hash=await deviceSession(env,saved.session)
+        await env.DB.prepare('INSERT INTO device_sessions(session_hash,expires) VALUES(?,?)').bind(hash,saved.expires).run()
+        await audit(env.DB,request,'remember',hash)
+        return reply(saved)
+      }
+      if (action==='status' && passwordMatch && login===true) await audit(env.DB,request,'login')
       if (action === 'status') return reply((await env.DB.prepare('SELECT slot,email FROM google_links').all()).results)
       if (action === 'connect' && Object.hasOwn(scopes, slot)) {
         const state = encode(randomBytes(32))

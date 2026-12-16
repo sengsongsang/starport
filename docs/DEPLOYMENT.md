@@ -6,7 +6,7 @@ GitHub Pages는 기본 브랜치 루트를 제공한다. `app.js` 수정 후 `in
 
 ## Google 동기화 Worker
 
-기기 인증에는 같은 Google 동기화 D1의 `cloudflare/device-schema.sql`도 필요하다. 신규 설치나 복구 시 Worker 배포 전에 적용한다. 기존 서명 세션은 첫 연장 전까지 원래 만료일을 사용한다. `device_sessions`는 세션 식별자의 해시와 만료 시각만 보관하며 0은 로그아웃을 의미한다. 로컬 세션 테스트는 node:sqlite를 지원하는 Node.js 24에서 실행한다.
+기기 인증과 보안 센터에는 같은 Google 동기화 D1의 `cloudflare/device-schema.sql`과 `cloudflare/security-schema.sql`도 필요하다. 신규 설치나 복구 시 Worker 배포 전에 적용한다. 기존 서명 세션은 첫 연장 전까지 원래 만료일을 사용한다. `device_sessions`는 세션 식별자의 해시와 만료 시각만 보관하며 0은 로그아웃을 의미한다. 로컬 세션 테스트는 node:sqlite를 지원하는 Node.js 24에서 실행한다.
 
 운영 Worker와 기존 D1은 Cloudflare에 있다. GitHub Pages의 배포와 독립적으로 운영된다. 이관 과정에서는 기존 리소스를 다시 만들거나 운영 데이터를 옮길 필요가 없다.
 

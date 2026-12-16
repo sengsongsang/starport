@@ -243,7 +243,7 @@ btn('#syncLogin',async()=>{
   failures=0
   syncOrigin=url.origin
   syncSecret=secret
-  await restoreGoogle()
+  await restoreGoogle(!$('#rememberDevice').checked)
   if($('#rememberDevice').checked){
    if(syncOrigin!==officialSyncOrigin) throw new Error('기기 기억하기는 STARPORT 동기화 서버에서만 사용할 수 있습니다.')
    const saved=await googleSync({action:'remember'})
@@ -588,9 +588,9 @@ async function googleSync(payload) {
  return response.json()
 }
 
-async function restoreGoogle() {
+async function restoreGoogle(login=false) {
  const generation = ++syncGeneration
- const links = await googleSync({action:'status'})
+ const links = await googleSync({action:'status',login:login===true})
  if(generation !== syncGeneration) return
  clearGoogle()
  for(const {slot,email} of links) {
@@ -642,6 +642,25 @@ function focusCommand(){
  q.focus()
 }
 
+async function openSecurity(){
+ show('보안 센터')
+ const host=document.createElement('div')
+ panel.append(host)
+ dlg.addEventListener('close',()=>host.remove(),{once:true})
+ try{
+  const {securityCenter}=await import('./security.mjs?v=1')
+  if(!host.isConnected)return
+  securityCenter(host,async(payload,password)=>{
+   if(syncOrigin!==officialSyncOrigin||!syncSecret)throw Object.assign(new Error(),{status:403})
+   if(payload.action==='security')return googleSync(payload)
+   if(payload.action!=='revokeDevice'||!password)throw Error()
+   const response=await fetch(officialSyncOrigin,{method:'POST',redirect:'error',
+    headers:{Authorization:'Bearer '+password,'Content-Type':'application/json'},body:JSON.stringify(payload)})
+   if(!response.ok)throw Object.assign(new Error(),{status:response.status})
+   return response.json()
+  },()=>$('#settings').click(),async()=>{await forgetDevice();if(host.isConnected)dlg.close()})
+ }catch{host.textContent='보안 센터를 불러올 수 없습니다.'}
+}
 function openFinance(direct=false){
  show('가계부')
  dlg.classList.add('sp-finance')
@@ -835,7 +854,7 @@ async function resumeDevice(){
   syncOrigin=officialSyncOrigin
   syncSecret=saved.session
   // The server decides expiry, including extensions from other tabs.
-  const {expires}=await googleSync({action:'renew'})
+  const {expires}=await googleSync({action:'renew',opening:restore})
   if(epoch!==deviceEpoch)return
   if(!Number.isFinite(expires))throw new Error('기기 인증 확인 실패')
   // The credential stays stable. Avoid rewriting the vault during logout.
@@ -1040,8 +1059,9 @@ function installWorkDashboard(){
   }
   container.append(actions,input,message)
  }
- for(const [icon,name] of [['♫','작곡'],['↗','금융']]){
+ for(const [icon,name] of [['♫','작곡'],['↗','금융'],['⛨','보안 센터']]){
   const button=createButton(icon+'　'+name,()=>{
+   if(name==='보안 센터')return openSecurity()
    if(name==='금융')return openFinance()
    show(name)
    panel.textContent='이 메뉴의 기능은 아직 연결되지 않았어요.'
