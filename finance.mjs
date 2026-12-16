@@ -20,6 +20,14 @@ export async function openLedger(panel,credential){
  strong{display:block;color:#48e8c0;font-size:21px;margin:14px 0}
  summary{cursor:pointer;padding:12px 0;border-bottom:1px solid #ffffff26}
  summary b{float:right}article{padding:7px;overflow-wrap:anywhere;background:#0002}
+ .feed{max-height:48dvh;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain;margin-top:8px}
+ article{display:grid;grid-template-columns:1fr auto 42px;align-items:center;gap:6px;border-bottom:1px solid #ffffff18;padding:9px 0}
+ article small{display:block;color:#a6c4bf;margin-top:3px}
+ article b{font-variant-numeric:tabular-nums;max-width:38vw;text-align:right}
+ article>button{font-size:21px;background:transparent}
+ article .line{grid-column:1/-1}
+ article .line button:last-child{color:#ffaca8}
+ .line[hidden]{display:none}
  footer{margin-top:14px}
  @media(max-width:768px){footer{display:none}}
  </style><nav></nav><p role="status"></p><main></main><footer></footer>`
@@ -65,13 +73,53 @@ export async function openLedger(panel,credential){
    message.textContent=e instanceof TypeError?'연결을 확인하고 다시 열어 저장 여부를 확인해 주세요.':e.message
   }finally{busy=false;host.inert=false}
  }
- function render(){
+ let grouped=false,scroll=0
+ function transaction(x,index){
+  const row=node('article','')
+  const label=node('div',x.description||x.category)
+  label.append(node('small',x.date.slice(5).replace('-','.')+' · '+x.category))
+  const actions=node('div','')
+  actions.className='line'
+  actions.hidden=true
+  const more=button('⋯',()=>{
+   const opening=actions.hidden
+   for(const other of main.querySelectorAll('article button[aria-expanded=true]')){
+    other.nextElementSibling.hidden=true
+    other.setAttribute('aria-expanded','false')
+   }
+   actions.hidden=!opening
+   more.setAttribute('aria-expanded',String(opening))
+   if(opening)actions.scrollIntoView({block:'nearest'})
+  })
+  more.setAttribute('aria-label',x.date+' '+x.category+' 내역 메뉴')
+  more.setAttribute('aria-expanded','false')
+  const edit=button('수정',()=>{
+   scroll=get('.feed')?.scrollTop||0
+   render(index)
+   main.scrollIntoView({block:'nearest'})
+  })
+  const remove=button('삭제',()=>{
+   if(!confirm(x.date+' · '+x.category+' · '+won(x.amount)+'\n'+x.description+'\n이 지출 한 건을 삭제할까요?'))return
+   scroll=get('.feed')?.scrollTop||0
+   run(async()=>{
+    state=await request('delete',{index})
+    render()
+    return '한 건을 삭제했습니다.'
+   })
+  })
+  actions.append(edit,remove)
+  row.append(label,node('b',won(x.amount)),more,actions)
+  return row
+ }
+ function render(editIndex=null){
   main.replaceChildren()
   get('footer').replaceChildren()
   get('nav').replaceChildren(...['지출 입력','월별 조회','연도별 조회'].map((title,i)=>{
    const el=button(title,()=>run(async()=>{
     const fresh=await request('read')
     state=fresh
+    scroll=0
+    grouped=false
     view=i
     render()
    }))
@@ -103,7 +151,8 @@ export async function openLedger(panel,credential){
    get('footer').append(file,button('전체 백업 가져오기',()=>file.click()))
    return
   }
-  if(view===0){
+  const editing=editIndex!==null
+  if(view===0||editing){
    const form=document.createElement('form')
    form.innerHTML=`<label>날짜<input type="date" name="date" required></label>
     <label>지출 종류<select name="category" required><option value="">선택</option></select></label>`
@@ -126,6 +175,14 @@ export async function openLedger(panel,credential){
    form.insertAdjacentHTML('beforeend',`<label>내용<input name="description" autocomplete="off"></label>
     <label>금액<div class="line"><button style="flex:none" type="button" aria-label="금액 부호 변경">±</button><input name="amount" inputmode="numeric" placeholder="₩ 0" required></div></label>
     <button class="primary" type="submit">저장</button>`)
+   if(editing){
+    main.append(node('strong','지출 수정'))
+    const original=entries[editIndex]
+    for(const key of ['date','category','fixed','payment','purpose','description','amount'])
+     form.elements.namedItem(key).value=original[key]
+    form.querySelector('.primary').textContent='수정 저장'
+    form.append(button('취소',()=>render()))
+   }
    const amount=form.elements.amount
    form.querySelector('button').onclick=()=>{amount.value=amount.value.startsWith('-')?amount.value.slice(1):'-'+amount.value;amount.focus()}
    form.onsubmit=e=>{
@@ -137,7 +194,11 @@ export async function openLedger(panel,credential){
     }
     entry.amount=Number(entry.amount)
     run(async()=>{
-     state=await request('add',{entry})
+     state=editing?await request('edit',{index:editIndex,entry}):await request('add',{entry})
+     if(editing){
+      month=entry.date.slice(0,7)
+      year=entry.date.slice(0,4)
+     }
      render()
      return '저장했습니다.'
     })
@@ -150,13 +211,35 @@ export async function openLedger(panel,credential){
    picker.setAttribute('aria-label','조회 기간')
    picker.onchange=()=>{
     if(!picker.value)return
+    scroll=0
     if(view===1)month=picker.value
     else year=picker.value
     render()
    }
-   const rows=entries.filter(x=>x.date.startsWith(view===1?month:year)).sort((a,b)=>b.date.localeCompare(a.date))
+   const rows=entries.map((entry,index)=>({...entry,index}))
+    .filter(x=>x.date.startsWith(view===1?month:year))
+    .sort((a,b)=>b.date.localeCompare(a.date)||b.index-a.index)
    const total=list=>list.reduce((sum,x)=>sum+x.amount,0)
    main.append(picker,node('strong','총 지출 '+won(total(rows))))
+   if(view===1){
+    const tabs=node('div','')
+    tabs.className='line'
+    for(const [title,mode] of [['최신순 · '+rows.length+'건',false],['유형별',true]]){
+     const tab=button(title,()=>{grouped=mode;render()})
+     tab.setAttribute('aria-pressed',String(grouped===mode))
+     tabs.append(tab)
+    }
+    main.append(tabs)
+    if(!grouped){
+     const feed=node('div','')
+     feed.className='feed'
+     if(!rows.length)feed.append(node('p','이 달에는 지출 내역이 없습니다.'))
+     for(const x of rows)feed.append(transaction(x,x.index))
+     main.append(feed)
+     feed.scrollTop=scroll
+     return
+    }
+   }
    for(const [label,key] of [['지출 종류','category'],['고정 여부','fixed'],['결제 방식','payment'],['소비 형태','purpose']]){
     main.append(node('h4',label))
     const groups=new Map()
@@ -171,7 +254,7 @@ export async function openLedger(panel,credential){
      details.append(summary)
      details.ontoggle=()=>{
       if(details.open&&details.childElementCount===1)
-       for(const x of list)details.append(node('article',x.date.slice(5)+'  '+x.description+'  '+won(x.amount)))
+       for(const x of list)details.append(transaction(x,x.index))
      }
      main.append(details)
     }

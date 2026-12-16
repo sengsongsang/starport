@@ -528,7 +528,7 @@ async function openFinance(){
  panel.append(container)
  dlg.addEventListener('close',()=>container.remove(),{once:true})
  try{
-  const {openLedger}=await import('./finance.mjs?v=1')
+  const {openLedger}=await import('./finance.mjs?v=2')
   if(container.isConnected)await openLedger(container,()=>syncOrigin===officialSyncOrigin?syncSecret:'')
  }catch{container.textContent='금융 화면을 불러올 수 없습니다.'}
 }

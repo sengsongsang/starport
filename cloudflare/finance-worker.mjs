@@ -71,6 +71,15 @@ export default {async fetch(request,env){
   if(req.action==='import'){
    if(row)return reply(409)
    try{data=await verifyBackup(req.backup)}catch{return reply(422)}
+  }else if(req.action==='edit'||req.action==='delete'){
+   // Index belongs to the revision checked above and again in the UPDATE.
+   const {index,entry}=req
+   if(!Number.isSafeInteger(index)||index<0||index>=data.entries.length)return reply(422)
+   if(req.action==='delete')data.entries.splice(index,1)
+   else{
+    if(!valid(entry)||!data.categories.includes(entry.category))return reply(422)
+    data.entries[index]={...data.entries[index],...entry}
+   }
   }else if(req.action==='add'){
    if(!valid(req.entry))return reply(422)
    data.entries.push(req.entry)
