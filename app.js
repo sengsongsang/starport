@@ -182,14 +182,21 @@ function setupDialogs(){
  body dialog #panel .sp-mail-stats #unread{color:#60edc7}
  .sp-mail-actions strong{margin-right:auto}
  body dialog #panel #sp-inbox{margin:10px 0 0;color:#b6c8c8}
- body dialog #panel #sp-inbox a{display:flex;align-items:center;gap:10px;padding:12px 4px;border-top:1px solid #e6fffd17;color:#c0cecf;text-decoration:none}
- #sp-inbox a::before{content:'';flex:none;width:7px;height:7px;border-radius:50%}
- #sp-inbox a.unread::before{background:#58edc4}
- #sp-inbox a.unread span{color:#fff;font-weight:650}
- #sp-inbox a:hover{background:#63fbd30d}
- #sp-inbox span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
- body dialog #panel #sp-inbox small{position:static;flex:none;margin-left:auto;color:#abc0c0;font:13px system-ui}
- #mailWriting{padding-top:14px}
+ /* Keep the office's positioned labels out of the inbox grid. */
+ body dialog #panel #sp-inbox>a{
+  all:unset;box-sizing:border-box;display:grid;grid-template-columns:7px minmax(0,1fr) auto;
+  align-items:center;gap:10px;min-height:48px;padding:11px 6px;border-top:1px solid #e6fffd17;
+  color:#c0cecf;font:15px/1.5 system-ui;cursor:pointer
+ }
+ body dialog #panel #sp-inbox>a::before{content:'';width:7px;height:7px;border-radius:50%}
+ body dialog #panel #sp-inbox>a.unread::before{background:#58edc4}
+ body dialog #panel #sp-inbox>a>span{
+  all:unset;position:static;display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap
+ }
+ body dialog #panel #sp-inbox>a.unread>span{color:#fff;font-weight:650}
+ body dialog #panel #sp-inbox>a:hover{background:#63fbd30d}
+ body dialog #panel #sp-inbox>a:focus-visible{outline:2px solid #58edc4;outline-offset:-2px}
+ body dialog #panel #sp-inbox>a>small{all:unset;position:static;white-space:nowrap;color:#abc0c0;font:13px system-ui}
  @media(max-width:520px){
   body dialog #panel .sp-mail-actions button{font-size:13px;padding:7px}
   .sp-mail-stats>div{padding:10px}
