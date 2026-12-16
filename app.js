@@ -826,7 +826,21 @@ function installWorkDashboard(){
  dashboard.className='sp-dashboard'
  dashboard.hidden=true
  const heading=document.createElement('h1')
- heading.textContent='업무 대시보드'
+ heading.textContent='DASHBOARD'
+ // The office label can be a bare text node in the original header.
+ for(const header of document.querySelectorAll('main header,body > header')){
+  const walker=document.createTreeWalker(header,NodeFilter.SHOW_TEXT)
+  const labels=[]
+  while(walker.nextNode()){
+   if(/^(오피스\s*홈|office\s*home)$/i.test(walker.currentNode.textContent.trim()))labels.push(walker.currentNode)
+  }
+  for(const label of labels){
+   const span=document.createElement('span')
+   span.className='sp-office-label'
+   label.replaceWith(span)
+   span.append(label)
+  }
+ }
  const grid=document.createElement('div')
  grid.className='sp-card-grid'
  const items=[
@@ -1046,7 +1060,6 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  .sp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px}
  .sp-top h1{font:750 min(var(--sp-title),9cqw)/1.2 var(--sp-font);letter-spacing:-.045em;margin:0;color:inherit}
  .sp-top small{position:static;display:block;font:600 10px var(--sp-font);letter-spacing:.2em;color:var(--sp-accent);margin-bottom:7px}
- .sp-top button{display:flex;align-items:center;gap:8px;padding:10px 14px;color:var(--sp-accent);background:#091318bf;border:1px solid currentColor;border-radius:var(--sp-round);font:600 13px var(--sp-font);cursor:pointer;box-shadow:0 0 18px color-mix(in srgb,var(--sp-accent) var(--sp-glow),transparent)}
  aside.starport-sidebar .sp-wordmark::before,
  aside.starport-sidebar :is(.brand,.logo)::before,
  aside.starport-sidebar .sp-brand-star{
@@ -1122,7 +1135,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
   box-shadow:inset 0 1px 1px rgb(255 255 255 / var(--sp-edge)),0 9px var(--sp-soft) rgb(0 0 0 / var(--sp-shade))
  }
  .sp-card-grid button.sp-card:nth-of-type(-n+2){grid-column:span 5}
- body.sp-on .sp-office-time{display:none!important}
+ body.sp-on .sp-office-label,body.sp-on .sp-office-time{display:none!important}
  .sp-card-grid .sp-clock{
   grid-column:span 2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   box-sizing:border-box;min-width:0;text-align:center;
@@ -1171,9 +1184,6 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  heading.before(top)
  top.innerHTML='<div><small>STARPORT / WORKSPACE</small></div>'
  top.firstChild.append(heading)
- const launch=createButton('STARPORT Studio',open)
- launch.insertAdjacentHTML('afterbegin',icon(5))
- top.append(launch)
  const host=document.createElement('div')
  host.hidden=true
  document.body.append(host)
