@@ -522,6 +522,16 @@ function focusCommand(){
  q.focus()
 }
 
+async function openFinance(){
+ show('금융 · 가계부')
+ const container=document.createElement('div')
+ panel.append(container)
+ dlg.addEventListener('close',()=>container.remove(),{once:true})
+ try{
+  const {openLedger}=await import('./finance.mjs?v=1')
+  if(container.isConnected)await openLedger(container,()=>syncOrigin===officialSyncOrigin?syncSecret:'')
+ }catch{container.textContent='금융 화면을 불러올 수 없습니다.'}
+}
 function installMobileCommands(shell){
  const mobile=matchMedia('(max-width: 768px)')
  const dock=document.createElement('div')
@@ -561,8 +571,7 @@ function installMobileCommands(shell){
  choices.lastElementChild.onclick=()=>{
   expand(false)
   fab.focus()
-  show('가계부')
-  panel.textContent='가계부 기능은 준비 중이에요.'
+  openFinance()
  }
  document.addEventListener('pointerdown',event=>{
   if(!choices.hidden&&!dock.contains(event.target))expand(false)
@@ -811,6 +820,7 @@ function installWorkDashboard(){
  }
  for(const [icon,name] of [['♫','작곡'],['↗','금융']]){
   const button=createButton(icon+'　'+name,()=>{
+   if(name==='금융')return openFinance()
    show(name)
    panel.textContent='이 메뉴의 기능은 아직 연결되지 않았어요.'
   })

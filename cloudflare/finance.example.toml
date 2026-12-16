@@ -1,0 +1,14 @@
+name = "starport-finance"
+main = "finance-worker.mjs"
+compatibility_date = "2025-10-01"
+workers_dev = true
+keep_vars = true
+
+[[services]]
+binding = "AUTH"
+service = "starport-google-sync"
+
+[[d1_databases]]
+binding = "FINANCE"
+database_name = "starport-finance"
+database_id = "REPLACE_WITH_DEDICATED_FINANCE_D1_ID"
