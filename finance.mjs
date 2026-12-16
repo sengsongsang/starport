@@ -30,6 +30,39 @@ export async function openLedger(panel,credential){
  .line[hidden]{display:none}
  footer{margin-top:14px}
  @media(max-width:768px){footer{display:none}}
+ [hidden]{display:none!important}
+ form{max-width:580px;margin:12px auto}
+ .period{display:flex;align-items:center;gap:8px;margin:16px 0;flex-wrap:wrap}
+ .period strong{margin:0 0 0 auto;font-size:clamp(16px,2vw,22px)}
+ .period button{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+ svg{width:20px;height:20px;fill:none;stroke:#67eacd;stroke-width:1.7;stroke-linecap:round}
+ .calendar{background:#101a1c;border:1px solid #d5fffc22;padding:10px;margin-bottom:12px;border-radius:14px}
+ .dates{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:8px}
+ .calendar .line{text-align:center}
+ .split{display:grid;grid-template-columns:minmax(0, .9fr) minmax(0,1.1fr);gap:24px;align-items:start}
+ .chart{padding:16px;border:1px solid #ffffff1f;background:#09131555;border-radius:18px}
+ .ring{display:grid;place-items:center;width:min(100%,232px);aspect-ratio:1;margin:auto;border-radius:50%}
+ .center{display:grid;place-content:center;background:#162124;border-radius:50%;width:74%;height:74%;text-align:center;color:#bcd5d1}
+ .center b{color:#64edcb;font-size:clamp(14px,1.7vw,20px);overflow-wrap:anywhere}
+ .legend{max-height:19dvh;overflow:auto;margin-top:10px}
+ .legend div{display:flex;align-items:center;gap:7px;padding:5px 0;overflow-wrap:anywhere}
+ .legend i{width:9px;height:9px;border-radius:50%;flex:none}
+ .legend b{margin-left:auto}
+ .chart p{margin:10px 0 0}
+ .rows{max-height:56dvh;overflow:auto;scrollbar-width:thin}
+ .rows h4{color:#72eacb;margin:14px 0 6px}
+ .rows h4:first-child{margin-top:0}
+ .period .chart-toggle{display:none}
+ @media(max-width:768px){
+  .split{display:block}
+  .period .chart-toggle{display:flex}
+  .chart{display:none;margin-bottom:12px}
+  .chart.visible{display:block}
+  .chart-toggle[aria-expanded=true]{background:#26524a}
+  .period strong{font-size:16px}
+  .period button{padding:7px}
+  .dates{grid-template-columns:repeat(3,1fr)}
+ }
  </style><nav></nav><p role="status"></p><main></main><footer></footer>`
  const get=s=>root.querySelector(s)
  const message=get('p'),main=get('main')
@@ -74,6 +107,111 @@ export async function openLedger(panel,credential){
   }finally{busy=false;host.inert=false}
  }
  let grouped=false,scroll=0
+ let chartOpen=false
+ function icon(paths){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('viewBox','0 0 24 24')
+  svg.setAttribute('aria-hidden','true')
+  svg.innerHTML=paths
+  return svg
+ }
+ function periodPicker(toolbar){
+  const monthly=view===1
+  const value=monthly?month:year
+  let cursor=Number(value.slice(0,4))
+  const calendar=node('div','')
+  calendar.className='calendar'
+  calendar.hidden=true
+  const trigger=button(value,()=>{
+   calendar.hidden=!calendar.hidden
+   trigger.setAttribute('aria-expanded',String(!calendar.hidden))
+   if(!calendar.hidden)paint()
+  })
+  trigger.setAttribute('aria-expanded','false')
+  trigger.append(icon('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18M8 16h2"/>'))
+  toolbar.append(trigger)
+  function paint(){
+   const step=monthly?1:12
+   const start=monthly?cursor:Math.floor(cursor/12)*12
+   const arrows=node('div','')
+   arrows.className='line'
+   for(const direction of [-1,1]){
+    const move=button(direction<0?'‹':'›',()=>{cursor+=direction*step;paint()})
+    move.setAttribute('aria-label',direction<0?'이전 연도':'다음 연도')
+    move.disabled=cursor+direction*step<1||cursor+direction*step>9999
+    if(direction>0)arrows.append(node('b',monthly?cursor+'년':start+'–'+(start+11)))
+    arrows.append(move)
+   }
+   const dates=node('div','')
+   dates.className='dates'
+   for(let i=0;i<12;i++){
+    const y=String(monthly?cursor:start+i).padStart(4,'0')
+    const next=monthly?y+'-'+String(i+1).padStart(2,'0'):y
+    const item=button(monthly?(i+1)+'월':y,()=>{
+     if(monthly)month=next
+     else year=next
+     scroll=0
+     render()
+    })
+    item.disabled=Number(y)<1||Number(y)>9999
+    item.setAttribute('aria-pressed',String(next===value))
+    dates.append(item)
+   }
+   calendar.replaceChildren(arrows,dates)
+  }
+  return calendar
+ }
+ function distribution(rows,toolbar){
+  const sums=new Map()
+  let gross=0
+  for(const x of rows)if(x.amount>0){
+   sums.set(x.category,(sums.get(x.category)||0)+x.amount)
+   gross+=x.amount
+  }
+  const chart=node('div','')
+  chart.className='chart'
+  chart.id='distribution'
+  const ring=node('div','')
+  ring.className='ring'
+  const center=node('div','지출 비중')
+  center.className='center'
+  center.append(node('b',won(gross)))
+  ring.append(center)
+  const legend=node('div','')
+  legend.className='legend'
+  const colors=['#46e6bc','#76baff','#fed27f','#eb9bbc','#7ce2e6','#acb8fa','#c3e986']
+  const stops=[]
+  let running=0
+  for(const [name,amount] of [...sums].sort((a,b)=>b[1]-a[1])){
+   const i=stops.length
+   const color=colors[i]||'hsl('+Math.round(i*137.508%360)+' 60% 68%)'
+   const start=running/gross*100
+   running+=amount
+   stops.push(color+' '+start+'% '+running/gross*100+'%')
+   const line=node('div',''),dot=node('i','')
+   dot.style.background=color
+   line.append(dot,node('span',name),node('b',(amount/gross*100).toFixed(1)+'%'))
+   legend.append(line)
+  }
+  ring.style.background=gross?'conic-gradient('+stops.join(',')+')':'#344347'
+  chart.append(ring,legend)
+  if(rows.some(x=>x.amount<0))chart.append(node('p','비중은 양수 지출 기준이며 총 지출에는 음수도 포함됩니다.'))
+  const toggle=button('',()=>{
+   chartOpen=!chartOpen
+   update()
+  })
+  function update(){
+   chart.classList.toggle('visible',chartOpen)
+   toggle.setAttribute('aria-expanded',String(chartOpen))
+   toggle.setAttribute('aria-label',chartOpen?'지출 그래프 닫기':'지출 그래프 열기')
+  }
+  toggle.className='chart-toggle'
+  toggle.setAttribute('aria-controls',chart.id)
+  toggle.append(icon('<path d="M10 3a9 9 0 1 0 11 11h-5a4 4 0 1 1-6-6zM14 3a9 9 0 0 1 7 7h-5a4 4 0 0 0-2-2z"/>'))
+  toolbar.append(toggle)
+  update()
+  return chart
+ }
  function transaction(x,index){
   const row=node('article','')
   const label=node('div',x.description||x.category)
@@ -120,6 +258,7 @@ export async function openLedger(panel,credential){
     state=fresh
     scroll=0
     grouped=false
+    chartOpen=false
     view=i
     render()
    }))
@@ -205,22 +344,19 @@ export async function openLedger(panel,credential){
    }
    main.append(form)
   }else{
-   const picker=document.createElement('input')
-   picker.type=view===1?'month':'number'
-   picker.value=view===1?month:year
-   picker.setAttribute('aria-label','조회 기간')
-   picker.onchange=()=>{
-    if(!picker.value)return
-    scroll=0
-    if(view===1)month=picker.value
-    else year=picker.value
-    render()
-   }
    const rows=entries.map((entry,index)=>({...entry,index}))
     .filter(x=>x.date.startsWith(view===1?month:year))
     .sort((a,b)=>b.date.localeCompare(a.date)||b.index-a.index)
    const total=list=>list.reduce((sum,x)=>sum+x.amount,0)
-   main.append(picker,node('strong','총 지출 '+won(total(rows))))
+   const toolbar=node('div','')
+   toolbar.className='period'
+   const calendar=periodPicker(toolbar)
+   const split=node('div',''),listPanel=node('div','')
+   split.className='split'
+   listPanel.className='rows'
+   split.append(distribution(rows,toolbar),listPanel)
+   toolbar.append(node('strong','총 지출 '+won(total(rows))))
+   main.append(toolbar,calendar,split)
    if(view===1){
     const tabs=node('div','')
     tabs.className='line'
@@ -229,19 +365,19 @@ export async function openLedger(panel,credential){
      tab.setAttribute('aria-pressed',String(grouped===mode))
      tabs.append(tab)
     }
-    main.append(tabs)
+    listPanel.append(tabs)
     if(!grouped){
      const feed=node('div','')
      feed.className='feed'
      if(!rows.length)feed.append(node('p','이 달에는 지출 내역이 없습니다.'))
      for(const x of rows)feed.append(transaction(x,x.index))
-     main.append(feed)
+     listPanel.append(feed)
      feed.scrollTop=scroll
      return
     }
    }
    for(const [label,key] of [['지출 종류','category'],['고정 여부','fixed'],['결제 방식','payment'],['소비 형태','purpose']]){
-    main.append(node('h4',label))
+    listPanel.append(node('h4',label))
     const groups=new Map()
     for(const x of rows){
      if(!groups.has(x[key]))groups.set(x[key],[])
@@ -256,7 +392,7 @@ export async function openLedger(panel,credential){
       if(details.open&&details.childElementCount===1)
        for(const x of list)details.append(transaction(x,x.index))
      }
-     main.append(details)
+     listPanel.append(details)
     }
    }
   }

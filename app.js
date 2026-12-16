@@ -96,7 +96,67 @@ $('main').addEventListener('click',e=>{if(!e.target.closest('#menu'))side.classL
 btn('#home',()=>{side.classList.remove('open');scrollTo(0,0)})
 btn('#example',()=>{q.value=services[current][4];resizeQuery();focusCommand()})
 btn('#launch',()=>window.open(services[current][3],'_blank','noopener,noreferrer'))
-function show(title){side.classList.remove('open');$('h2').textContent=title;panel.replaceChildren();dlg.showModal()}
+function show(title){
+ side.classList.remove('open')
+ dlg.classList.remove('sp-finance')
+ dlg.style.removeProperty('translate')
+ dlg.querySelector('h2').textContent=title
+ panel.replaceChildren()
+ dlg.showModal()
+ dlg.scrollTop=0
+}
+function setupDialogs(){
+ const style=document.createElement('style')
+ style.textContent=`
+ body dialog{
+  color-scheme:dark;color:#edf6f5;background:linear-gradient(145deg,#273235,#151c1f 55%,#12181b);
+  border:1px solid #d6ede935;border-radius:22px;box-shadow:inset 0 1px #ffffff17,0 24px 80px #0009;
+  max-height:92dvh;overflow:auto;box-sizing:border-box
+ }
+ body dialog::backdrop{background:#040a0c99;backdrop-filter:blur(6px)}
+ body dialog :is(header,h2,#panel){background:transparent;color:#f0faf7;border-color:#ffffff1f}
+ body dialog #panel :is(input,select,textarea,button),body dialog #closeBtn{
+  background:#192426;color:#eff9f7;border-color:#a9cdca38;accent-color:#49e6bc;outline-color:#49e6bc
+ }
+ body dialog #panel :is(button:hover,.go),body dialog #closeBtn:hover{background:#45e7bb;color:#07251d}
+ body dialog #panel :is(a,button:focus-visible){color:#7ef1d6}
+ body dialog #panel :is(label,p){color:#c6d5d5}
+ body dialog.sp-finance{width:min(1000px,94vw);max-width:94vw;padding:clamp(12px,2vw,26px)}
+ body dialog.sp-finance #panel{display:block;max-height:none;width:100%;padding:0;overflow:visible}
+ body dialog.sp-finance h2{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+ body dialog.sp-finance h2 button{width:auto;border:0;background:transparent;color:#a7bab9;font:600 17px system-ui;padding:9px 14px;border-radius:12px}
+ body dialog.sp-finance h2 button[aria-pressed=true]{background:#47eabd20;color:#64f5ce}
+ @media(min-width:769px){
+  body dialog.sp-finance{height:min(760px,88dvh)}
+  body dialog h2{cursor:grab;touch-action:none;user-select:none}
+  body dialog h2:active{cursor:grabbing}
+  body dialog h2::after{content:'';display:inline-block;width:36px;height:4px;border-block:1px solid #c0d7d655;margin:0 16px;vertical-align:middle}
+ }
+ `
+ document.head.append(style)
+ const handle=dlg.querySelector('h2')
+ const desktop=matchMedia('(min-width:769px)')
+ let drag
+ dlg.addEventListener('pointerdown',event=>{
+  if(!desktop.matches||event.button!==0||event.target.closest('button,input,a,textarea,select'))return
+  const box=dlg.getBoundingClientRect()
+  if(!handle.contains(event.target)&&event.clientY>handle.getBoundingClientRect().bottom)return
+  const [x,y]=dlg.style.translate.split(' ').map(parseFloat)
+  drag={id:event.pointerId,box,x:x||0,y:y||0,left:event.clientX,top:event.clientY}
+  dlg.setPointerCapture(event.pointerId)
+  event.preventDefault()
+ })
+ dlg.addEventListener('pointermove',event=>{
+  if(!drag||event.pointerId!==drag.id)return
+  const {box,x,y,left,top}=drag
+  const dx=Math.max(-box.left,Math.min(innerWidth-box.right,event.clientX-left))
+  const dy=Math.max(-box.top,Math.min(innerHeight-box.bottom,event.clientY-top))
+  dlg.style.translate=(x+dx)+'px '+(y+dy)+'px'
+ })
+ dlg.addEventListener('lostpointercapture',()=>{drag=null})
+ window.addEventListener('resize',()=>{drag=null;dlg.style.removeProperty('translate')})
+}
+setupDialogs()
 btn('#closeBtn',()=>dlg.close())
 btn('#target',()=>{show('서비스 선택');services.forEach(([name],i)=>{let el=document.createElement('button');el.textContent=name;el.onclick=()=>{select(i);dlg.close()};panel.append(el)})})
 btn('#historyBtn',()=>{show('피드 · 현재 탭');let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
@@ -522,15 +582,37 @@ function focusCommand(){
  q.focus()
 }
 
-async function openFinance(){
- show('금융 · 가계부')
+function openFinance(direct=false){
+ show('가계부')
+ dlg.classList.add('sp-finance')
  const container=document.createElement('div')
  panel.append(container)
- dlg.addEventListener('close',()=>container.remove(),{once:true})
- try{
-  const {openLedger}=await import('./finance.mjs?v=2')
-  if(container.isConnected)await openLedger(container,()=>syncOrigin===officialSyncOrigin?syncSecret:'')
- }catch{container.textContent='금융 화면을 불러올 수 없습니다.'}
+ dlg.addEventListener('close',()=>{if(!dlg.open)container.remove()},{once:true})
+ async function ledger(){
+  if(container.childElementCount)return
+  const mount=document.createElement('div')
+  container.replaceChildren(mount)
+  try{
+   const {openLedger}=await import('./finance.mjs?v=3')
+   if(mount.isConnected)await openLedger(mount,()=>syncOrigin===officialSyncOrigin?syncSecret:'')
+  }catch{container.textContent='금융 화면을 불러올 수 없습니다.'}
+ }
+ if(direct)return ledger()
+ const title=dlg.querySelector('h2')
+ title.replaceChildren()
+ for(const label of ['금융','가계부']){
+  const tab=document.createElement('button')
+  tab.type='button'
+  tab.textContent=label
+  tab.setAttribute('aria-pressed',String(label==='금융'))
+  tab.onclick=()=>{
+   for(const item of title.children)item.setAttribute('aria-pressed',String(item===tab))
+   container.hidden=label==='금융'
+   if(!container.hidden)ledger()
+  }
+  title.append(tab)
+ }
+ container.hidden=true
 }
 function installMobileCommands(shell){
  const mobile=matchMedia('(max-width: 768px)')
@@ -571,7 +653,7 @@ function installMobileCommands(shell){
  choices.lastElementChild.onclick=()=>{
   expand(false)
   fab.focus()
-  openFinance()
+  openFinance(true)
  }
  document.addEventListener('pointerdown',event=>{
   if(!choices.hidden&&!dock.contains(event.target))expand(false)
@@ -1027,8 +1109,8 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
   all:unset;display:block;box-sizing:border-box;min-width:0;max-width:100%;line-height:1.4
  }
  .sp-card-grid .sp-clock>small{font:600 10px system-ui;letter-spacing:.24em;color:var(--sp-accent)}
- .sp-card-grid .sp-clock>svg{fill:none;stroke:currentColor;stroke-linecap:round;width:min(100%,clamp(92px,10cqw,112px));aspect-ratio:1;color:var(--sp-accent);filter:drop-shadow(0 0 4px color-mix(in srgb,currentColor 32%,transparent))}
- .sp-card-grid .sp-clock>[role=timer]{font:600 clamp(15px,1.6cqw,19px) ui-monospace,monospace;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+ .sp-card-grid .sp-clock>svg{fill:none;stroke:currentColor;stroke-linecap:round;width:min(100%,clamp(102px,11cqw,124px));aspect-ratio:1;color:var(--sp-accent);filter:drop-shadow(0 0 4px color-mix(in srgb,currentColor 32%,transparent))}
+ .sp-card-grid .sp-clock>[role=timer]{font:600 clamp(16px,1.8cqw,21px) ui-monospace,monospace;letter-spacing:.06em;font-variant-numeric:tabular-nums}
  .sp-card-grid button.sp-card>i{display:grid;place-items:center;border:1px solid #ffffff26;background:#ffffff12;color:var(--sp-accent);width:40px;height:40px;border-radius:var(--sp-round);margin-bottom:auto}
  .sp-card-grid button.sp-card>strong{font-weight:700;font-size:var(--sp-label);letter-spacing:-.025em;margin-top:12px}
  .sp-card-grid button.sp-card>span{opacity:.88;line-height:1.5}
