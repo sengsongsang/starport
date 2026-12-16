@@ -34,8 +34,8 @@ function createClock(){
  const digits=card.lastElementChild
  const hands=card.querySelectorAll('[data-hand]')
  updateDial=stamp=>{
-  digits.textContent=stamp
   const [h,m,sec]=stamp.split(':').map(Number)
+  digits.textContent=(h<12?'AM ':'PM ')+String(h%12||12).padStart(2,'0')+stamp.slice(2)
   const angles=[h%12*30+m/2+sec/120,m*6+sec/10,sec*6]
   hands.forEach((hand,i)=>hand.setAttribute('transform','rotate('+angles[i]+')'))
  }
@@ -121,20 +121,27 @@ function setupDialogs(){
  body dialog #panel :is(button:hover,.go),body dialog #closeBtn:hover{background:#45e7bb;color:#07251d}
  body dialog #panel :is(a,button:focus-visible){color:#7ef1d6}
  body dialog #panel :is(label,p){color:#c6d5d5}
+ body dialog[open]{display:flex;flex-direction:column;overflow:hidden}
+ body dialog>h2{flex:none!important}
+ body dialog #panel{min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
  body dialog.sp-finance{width:min(1000px,94vw);max-width:94vw;padding:clamp(12px,2vw,26px)}
- body dialog.sp-finance #panel{display:block;max-height:none;width:100%;padding:0;overflow:visible}
+ body dialog.sp-finance #panel{display:block;max-height:none;width:100%;padding:0}
  body dialog.sp-finance h2{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
  body dialog.sp-finance h2 button{width:auto;border:0;background:transparent;color:#a7bab9;font:600 17px system-ui;padding:9px 14px;border-radius:12px}
  body dialog.sp-finance h2 button[aria-pressed=true]{background:#47eabd20;color:#64f5ce}
  @media(min-width:769px){
-  body dialog.sp-finance{height:min(760px,88dvh)}
+  body dialog[open]{width:min(740px,94vw);max-height:94dvh;cursor:grab}
+  body dialog.sp-finance{height:min(840px,94dvh);width:min(1060px,94vw);padding:clamp(12px,2vh,22px)}
+  body dialog.sp-finance h2{margin:0 0 10px}
+  body dialog :is(button,a,summary){cursor:pointer}
+  body dialog :is(input,textarea){cursor:auto}
   body dialog h2{flex:1;cursor:grab;touch-action:none;user-select:none}
   body dialog h2:active{cursor:grabbing}
   body dialog h2::after{content:'';display:inline-block;width:36px;height:4px;border-block:1px solid #c0d7d655;margin:0 16px;vertical-align:middle}
  }
  `
  document.head.append(style)
- installPopupDrag(dlg,dlg.querySelector('h2'))
+ installPopupDrag(dlg,dlg)
 }
 function installPopupDrag(popup,handle){
  const desktop=matchMedia('(min-width:769px)')
@@ -151,7 +158,10 @@ function installPopupDrag(popup,handle){
  }
  handle.addEventListener('pointerdown',event=>{
   if(!desktop.matches||!event.isPrimary||event.button!==0||
-     event.target.closest('button,input,a,textarea,select,label,[contenteditable]'))return
+     event.composedPath().some(el=>el.matches?.('button,input,a,textarea,select,label,summary,[role=button],[contenteditable]')))return
+  const bounds=popup.getBoundingClientRect()
+  if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)return
+  if(event.pointerType==='touch'&&!event.target.closest('header,h2'))return
   stop()
   handle.setPointerCapture(event.pointerId)
   const [x,y]=popup.style.translate.split(' ').map(parseFloat)
@@ -613,7 +623,7 @@ function openFinance(direct=false){
   const mount=document.createElement('div')
   container.replaceChildren(mount)
   try{
-   const {openLedger}=await import('./finance.mjs?v=3')
+   const {openLedger}=await import('./finance.mjs?v=4')
    if(mount.isConnected)await openLedger(mount,()=>syncOrigin===officialSyncOrigin?syncSecret:'')
   }catch{container.textContent='금융 화면을 불러올 수 없습니다.'}
  }
@@ -819,7 +829,15 @@ function installWorkDashboard(){
  }
  .starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:#248c70}
  .sp-switch[aria-checked=true] .sp-switch-mark::before{transform:translateX(13px)}
- .sp-dashboard[hidden],.sp-office-hidden{display:none!important}
+ .sp-dashboard[hidden],#handoff,#launch,#example{display:none!important}
+ @media(max-width:768px){
+  .sp-office-hidden,body.sp-on .sp-office-bar:not(:has(#menu)){display:none!important}
+  body.sp-on .sp-office-bar:has(#menu){background:none!important;border:0;box-shadow:none}
+ }
+ @media(min-width:769px){
+  .sp-office-hidden,body.sp-on .sp-office-bar{visibility:hidden!important;pointer-events:none}
+  body.sp-on .sp-office-bar #menu{visibility:visible;pointer-events:auto;position:relative;z-index:3}
+ }
  `
  document.head.append(style)
  const wall=document.createElement('div')
@@ -891,24 +909,30 @@ function installWorkDashboard(){
  indicator.className='sp-switch-mark'
  indicator.setAttribute('aria-hidden','true')
  toggle.append(indicator)
- // Measure the office layout before paint so the locked page remains the
- // source of truth for the desktop composer position.
+ // Keep the office in layout. The dashboard occupies its visual space only.
+ const officeBar=officeTime.closest('header')||document.querySelector('main header,body > header')
+ officeBar?.classList.add('sp-office-bar')
+ const desktop=matchMedia('(min-width:769px)')
  function fitDashboard(){
-  const scroll=dashboard.scrollTop
-  dashboard.style.removeProperty('height')
-  if(!modeActive||!matchMedia('(min-width:769px)').matches)return
-  dashboard.hidden=true
-  roomsSection.classList.remove('sp-office-hidden')
-  document.body.classList.remove('sp-on')
-  const officeTop=q.getBoundingClientRect().top
-  dashboard.style.height=roomsSection.getBoundingClientRect().height+'px'
-  document.body.classList.add('sp-on')
-  roomsSection.classList.add('sp-office-hidden')
-  dashboard.hidden=false
-  const height=dashboard.getBoundingClientRect().height+officeTop-q.getBoundingClientRect().top
-  dashboard.style.height=Math.max(0,height)+'px'
-  dashboard.scrollTop=scroll
+  if(!modeActive||!desktop.matches)return
+  const room=roomsSection.getBoundingClientRect()
+  const bar=officeBar?.getBoundingClientRect()
+  const top=bar?.height?Math.min(room.top,bar.top+12):room.top
+  const composer=q.closest('.sp-composer')||q
+  const bottom=Math.min(room.bottom,composer.getBoundingClientRect().top-10)
+  const width=Math.min(room.width,1400)
+  const parent=dashboard.offsetParent
+  const origin=parent&&getComputedStyle(parent).position!=='static'
+   ?parent.getBoundingClientRect():{left:-scrollX,top:-scrollY}
+  dashboard.style.setProperty('--desk-x',room.left-origin.left+(room.width-width)/2+'px')
+  dashboard.style.setProperty('--desk-y',top-origin.top+'px')
+  dashboard.style.setProperty('--desk-width',width+'px')
+  dashboard.style.setProperty('--desk-height',Math.max(0,bottom-top)+'px')
  }
+ const observer=new ResizeObserver(fitDashboard)
+ observer.observe(roomsSection)
+ observer.observe(q)
+ if(officeBar)observer.observe(officeBar)
  window.addEventListener('resize',fitDashboard)
  document.fonts.ready.then(fitDashboard)
  function setMode(active){
@@ -1036,7 +1060,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  body.sp-on::after{content:'';position:fixed;inset:3px;pointer-events:none;z-index:99;border-radius:24px;
   --rim:color-mix(in srgb,var(--sp-accent) var(--sp-neon),transparent);
   border:1px solid var(--rim);box-shadow:inset 0 0 10px var(--rim),0 0 6px var(--rim)}
- body aside.starport-sidebar,body.sp-on main header,body.sp-on .sp-card-grid .sp-card{
+ body aside.starport-sidebar,body.sp-on .sp-card-grid .sp-card{
   --glass:var(--sp-clear);--frost:var(--sp-blur);
   background:linear-gradient(138deg,rgb(255 255 255 / var(--sp-shine)),transparent 54%,#cefcff08),
    rgb(8 15 19 / calc(100% - var(--glass)));
@@ -1068,13 +1092,12 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  body aside.starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:var(--sp-accent)}
  aside.starport-sidebar .sp-studio-menu{display:flex;align-items:center;gap:8px}
  aside.starport-sidebar .sp-studio-menu svg{width:17px;flex:none}
- body.sp-on main header{--glass:var(--sp-barClear);--frost:var(--sp-barBlur);height:var(--sp-barHeight)}
  @media(min-width:1000px){
   body:has(>aside.starport-sidebar){grid-template-columns:var(--sp-sideWidth) minmax(0,1fr)}
   body>aside.starport-sidebar{width:calc(var(--sp-sideWidth) - 24px);flex-basis:calc(var(--sp-sideWidth) - 24px);box-sizing:border-box}
  }
  @media(min-width:769px){
-  .sp-dashboard{flex:none;min-height:0;overflow:auto;scrollbar-width:thin;box-sizing:border-box}
+  body .sp-dashboard{position:absolute;left:var(--desk-x);top:var(--desk-y);width:var(--desk-width);height:var(--desk-height);margin:0;min-height:0;overflow:auto;scrollbar-width:thin;box-sizing:border-box}
  }
  .sp-dashboard{container-type:inline-size;margin:18px auto;width:100%;max-width:1400px;color:var(--sp-ink);font:var(--sp-weight) var(--sp-size)/1.45 var(--sp-font);letter-spacing:var(--sp-tracking)}
  .sp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px}
@@ -1155,7 +1178,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
   box-shadow:inset 0 1px 1px rgb(255 255 255 / var(--sp-edge)),0 9px var(--sp-soft) rgb(0 0 0 / var(--sp-shade))
  }
  .sp-card-grid button.sp-card:nth-of-type(-n+2){grid-column:span 5}
- body.sp-on .sp-office-label,body.sp-on .sp-office-time{display:none!important}
+ @media(max-width:768px){body.sp-on .sp-office-label,body.sp-on .sp-office-time{display:none!important}}
  .sp-card-grid .sp-clock{
   grid-column:span 2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
   box-sizing:border-box;min-width:0;text-align:center;
@@ -1167,7 +1190,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  }
  .sp-card-grid .sp-clock>small{font:600 10px system-ui;letter-spacing:.24em;color:var(--sp-accent)}
  .sp-card-grid .sp-clock>svg{fill:none;stroke:currentColor;stroke-linecap:round;width:min(100%,clamp(102px,11cqw,124px));aspect-ratio:1;color:var(--sp-accent);filter:drop-shadow(0 0 4px color-mix(in srgb,currentColor 32%,transparent))}
- .sp-card-grid .sp-clock>[role=timer]{font:600 clamp(16px,1.8cqw,21px) ui-monospace,monospace;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+ .sp-card-grid .sp-clock>[role=timer]{font:600 clamp(13px,1.48cqw,19px) ui-monospace,monospace;white-space:nowrap;letter-spacing:0;font-variant-numeric:tabular-nums}
  .sp-card-grid button.sp-card>i{display:grid;place-items:center;border:1px solid #ffffff26;background:#ffffff12;color:var(--sp-accent);width:40px;height:40px;border-radius:var(--sp-round);margin-bottom:auto}
  .sp-card-grid button.sp-card>strong{font-weight:700;font-size:var(--sp-label);letter-spacing:-.025em;margin-top:12px}
  .sp-card-grid button.sp-card>span{opacity:.88;line-height:1.5}
@@ -1249,7 +1272,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  <footer><button id="reset">초기화</button><button id="cancel">취소</button><button id="apply">적용</button></footer>
  </article>`
  const find=s=>root.querySelector(s)
- const resetStudioDrag=installPopupDrag(host,find('header'))
+ const resetStudioDrag=installPopupDrag(host,find('article'))
  const preset=find('#preset'),message=find('article>p')
  mountWallpaper(find('#wallpaper'))
  const controls=new Map()

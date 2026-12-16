@@ -53,6 +53,17 @@ export async function openLedger(panel,credential){
  .rows h4{color:#72eacb;margin:14px 0 6px}
  .rows h4:first-child{margin-top:0}
  .period .chart-toggle{display:none}
+ @media(min-width:769px){
+  p[role=status]:empty{display:none}
+  .period{margin:10px 0}
+  .ring{width:min(100%,26dvh,232px)}
+  .legend{max-height:min(16dvh,148px)}
+  .rows{max-height:min(55dvh,520px)}
+  .feed{max-height:min(46dvh,456px)}
+  .chart{padding:10px}
+  form>label,.pair{padding:4px 0}
+  .calendar:not([hidden])+.split{max-height:32dvh;overflow:auto}
+ }
  @media(max-width:768px){
   .split{display:block}
   .period .chart-toggle{display:flex}
