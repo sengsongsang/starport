@@ -857,6 +857,26 @@ function installWorkDashboard(){
  indicator.className='sp-switch-mark'
  indicator.setAttribute('aria-hidden','true')
  toggle.append(indicator)
+ // Measure the office layout before paint so the locked page remains the
+ // source of truth for the desktop composer position.
+ function fitDashboard(){
+  const scroll=dashboard.scrollTop
+  dashboard.style.removeProperty('height')
+  if(!modeActive||!matchMedia('(min-width:769px)').matches)return
+  dashboard.hidden=true
+  roomsSection.classList.remove('sp-office-hidden')
+  document.body.classList.remove('sp-on')
+  const officeTop=q.getBoundingClientRect().top
+  dashboard.style.height=roomsSection.getBoundingClientRect().height+'px'
+  document.body.classList.add('sp-on')
+  roomsSection.classList.add('sp-office-hidden')
+  dashboard.hidden=false
+  const height=dashboard.getBoundingClientRect().height+officeTop-q.getBoundingClientRect().top
+  dashboard.style.height=Math.max(0,height)+'px'
+  dashboard.scrollTop=scroll
+ }
+ window.addEventListener('resize',fitDashboard)
+ document.fonts.ready.then(fitDashboard)
  function setMode(active){
   modeActive=active
   studio(active)
@@ -864,6 +884,7 @@ function installWorkDashboard(){
   dashboard.hidden=!active
   roomsSection.classList.toggle('sp-office-hidden',active)
   document.body.classList.toggle('starport-glass',active||Boolean(wallpaperUrl))
+  fitDashboard()
   try{localStorage.setItem('starport-dashboard-mode',active?'1':'0')}catch{}
  }
  const footer=side.querySelector('footer')
@@ -1017,6 +1038,9 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  @media(min-width:1000px){
   body:has(>aside.starport-sidebar){grid-template-columns:var(--sp-sideWidth) minmax(0,1fr)}
   body>aside.starport-sidebar{width:calc(var(--sp-sideWidth) - 24px);flex-basis:calc(var(--sp-sideWidth) - 24px);box-sizing:border-box}
+ }
+ @media(min-width:769px){
+  .sp-dashboard{flex:none;min-height:0;overflow:auto;scrollbar-width:thin;box-sizing:border-box}
  }
  .sp-dashboard{container-type:inline-size;margin:18px auto;width:100%;max-width:1400px;color:var(--sp-ink);font:var(--sp-weight) var(--sp-size)/1.45 var(--sp-font);letter-spacing:var(--sp-tracking)}
  .sp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px}
