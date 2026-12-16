@@ -217,16 +217,18 @@ btn('#target',()=>{show('서비스 선택');services.forEach(([name],i)=>{let el
 btn('#historyBtn',()=>{show('피드 · 현재 탭');let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
 btn('#settings',()=>{
 show('연결 설정')
-panel.innerHTML='<p>인증은 현재 탭에서 유지됩니다. AI는 첫 응답 성공 후 초록색으로 표시됩니다. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
+panel.innerHTML='<p>이 기기 기억하기를 선택하면 마지막 사용일부터 30일 동안 동기화 로그인이 유지됩니다. AI는 첫 응답 성공 후 초록색으로 표시됩니다. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
 $('#url').value=endpoint;$('#pass').value=password
 const sync=document.createElement('div')
-sync.innerHTML='<label>Google 동기화 서버<input id="syncUrl" type="url" placeholder="https://…workers.dev"></label><label>동기화 접속 암호<input id="syncPass" type="password" autocomplete="current-password"></label><label><input type="checkbox" id="rememberDevice"> 이 기기 기억하기 (30일)</label><button id="forgetDevice">이 기기에서 동기화 로그아웃</button><button id="syncLogin">동기화 열기</button><p id="syncMsg" role="status"></p>'
+sync.innerHTML='<label>Google 동기화 서버<input id="syncUrl" type="url" placeholder="https://…workers.dev"></label><label>동기화 접속 암호<input id="syncPass" type="password" autocomplete="current-password"></label><label><input type="checkbox" id="rememberDevice"> 이 기기 기억하기 (마지막 사용 후 30일)</label><button id="forgetDevice">이 기기에서 동기화 로그아웃</button><button id="syncLogin">동기화 열기</button><p id="syncMsg" role="status"></p>'
 panel.append(sync)
 $('#syncUrl').value=syncOrigin
-if(syncSecret)$('#syncMsg').textContent='동기화 서버 연결됨'
+$('#rememberDevice').checked=isDevice()
+if(syncSecret)$('#syncMsg').textContent=failures?'동기화 서버 재연결 대기 중':'동기화 서버 연결됨'
 btn('#forgetDevice',async()=>{
  try {
   await forgetDevice()
+  $('#rememberDevice').checked=false
   $('#syncMsg').textContent='이 기기에서 동기화 로그아웃됨'
  }catch(error){$('#syncMsg').textContent=error.message}
 })
@@ -236,6 +238,9 @@ btn('#syncLogin',async()=>{
   const url=new URL($('#syncUrl').value.trim())
   const secret=$('#syncPass').value
   if(url.protocol!=='https:'||url.username||url.password||!url.hostname.endsWith('.workers.dev')||secret.length<32) throw new Error('Worker 주소와 접속 암호를 확인해 주세요.')
+  deviceEpoch++
+  clearTimeout(retryTimer)
+  failures=0
   syncOrigin=url.origin
   syncSecret=secret
   await restoreGoogle()
@@ -803,37 +808,68 @@ function installSidebarDesign() {
  })
 }
 
+let deviceEpoch=0, renewing=false, lastRenewal=0, retryTimer, failures=0
+const isDevice=()=>syncOrigin===officialSyncOrigin&&syncSecret.startsWith('device.')
 async function forgetDevice(){
- await record('delete',deviceKey)
+ deviceEpoch++
+ clearTimeout(retryTimer)
+ const revoke=isDevice()?googleSync({action:'forget'}).then(()=>true,e=>e.status===403):null
  syncGeneration++
  syncSecret=''
  clearGoogle()
  summaryGoogle()
+ await record('delete',deviceKey)
+ if(revoke&&!await revoke)throw new Error('이 브라우저에서 로그아웃했지만 서버 해제는 확인하지 못했어요.')
 }
 
 async function resumeDevice(){
+ if(renewing||syncSecret&&!isDevice())return
+ const epoch=deviceEpoch
+ renewing=true
  try{
   const blob=await record('get',deviceKey)
-  if(!blob||syncSecret)return
+  if(!blob||epoch!==deviceEpoch)return
   const saved=JSON.parse(new TextDecoder().decode(await openRecord(blob)))
-  if(!Number.isFinite(saved.expires)||saved.expires<=Date.now()||typeof saved.session!=='string'){
-   await record('delete',deviceKey)
-   return
-  }
-  if(syncSecret)return
+  if(epoch!==deviceEpoch||typeof saved.session!=='string'||!saved.session.startsWith('device.'))return
+  const restore=!syncSecret||failures>0||syncSecret!==saved.session
   syncOrigin=officialSyncOrigin
   syncSecret=saved.session
-  try{
-   await restoreGoogle()
-   if($('#syncMsg'))$('#syncMsg').textContent='동기화 서버 연결됨'
-  }catch(error){
-   if(syncSecret!==saved.session)return
+  // The server decides expiry, including extensions from other tabs.
+  const {expires}=await googleSync({action:'renew'})
+  if(epoch!==deviceEpoch)return
+  if(!Number.isFinite(expires))throw new Error('기기 인증 확인 실패')
+  // The credential stays stable. Avoid rewriting the vault during logout.
+  if(restore)await restoreGoogle()
+  if(epoch!==deviceEpoch)return
+  failures=0
+  clearTimeout(retryTimer)
+  lastRenewal=Date.now()
+  if($('#syncMsg'))$('#syncMsg').textContent='동기화 서버 연결됨'
+ }catch(error){
+  if(epoch!==deviceEpoch)return
+  if(error.status===403){
+   syncGeneration++
    syncSecret=''
-   if(error.status===403)await record('delete',deviceKey)
+   clearGoogle()
+   summaryGoogle()
+   await record('delete',deviceKey)
+   if($('#syncMsg'))$('#syncMsg').textContent='기기 인증이 만료되었어요. 다시 로그인해 주세요.'
+  }else{
+   if($('#syncMsg'))$('#syncMsg').textContent='동기화 연결을 다시 시도하고 있어요.'
+   clearTimeout(retryTimer)
+   if(++failures<=4)retryTimer=setTimeout(()=>resumeDevice(),2000*2**(failures-1))
   }
- }catch{ /* Manual sign-in stays available if local storage is unavailable. */ }
+ }finally{renewing=false}
 }
+function renewOnUse(event){
+ if(!event.isTrusted||!isDevice()||Date.now()-lastRenewal<60000)return
+ resumeDevice()
+}
+for(const type of ['pointerdown','keydown','wheel'])document.addEventListener(type,renewOnUse,{capture:true,passive:true})
+window.addEventListener('online',()=>{if(failures)resumeDevice()})
 resumeDevice()
+
+
 
 function installWorkDashboard(){
  const style=document.createElement('style')

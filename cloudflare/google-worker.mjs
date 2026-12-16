@@ -53,12 +53,24 @@ async function issueSession(env) {
   return {session:'device.'+payload+'.'+encode(new Uint8Array(signature)), expires}
 }
 
-async function validSession(env, value) {
+// Existing signed tokens retain their original deadline until first renewal.
+// Only a digest and inactivity deadline are stored. Zero marks a logout.
+async function deviceSession(env, value) {
   const match = /^device\.(\d{13})\.([A-Za-z0-9+/]{32})\.([A-Za-z0-9+/]{43}=)$/.exec(value)
-  if (!match || Number(match[1]) <= Date.now()) return false
-  return crypto.subtle.verify('HMAC', await sessionKey(env), decode(match[3]), utf8.encode(match[1]+'.'+match[2]))
+  if (!match || !(await crypto.subtle.verify('HMAC', await sessionKey(env), decode(match[3]), utf8.encode(match[1]+'.'+match[2])))) return null
+  const hash = encode(new Uint8Array(await crypto.subtle.digest('SHA-256',utf8.encode(match[1]+'.'+match[2]))))
+  const row = await env.DB.prepare('SELECT expires FROM device_sessions WHERE session_hash=?').bind(hash).first()
+  return (row?.expires ?? Number(match[1])) > Date.now() ? hash : null
 }
 
+async function updateDevice(env, hash, revoke) {
+  const now = Date.now()
+  const expires = revoke ? 0 : now + sessionLifetime
+  const row = await env.DB.prepare(`INSERT INTO device_sessions(session_hash,expires) VALUES (?,?)
+    ON CONFLICT(session_hash) DO UPDATE SET expires=excluded.expires
+    WHERE device_sessions.expires > ? RETURNING expires`).bind(hash,expires,now).first()
+  return row
+}
 
 export default {
   async fetch(request, env) {
@@ -93,8 +105,14 @@ export default {
       const authorization = request.headers.get('Authorization') || ''
       const credential = authorization.startsWith('Bearer ') ? authorization.slice(7) : ''
       const passwordMatch = credential === env.ACCESS_SECRET
-      if (!passwordMatch && !(await validSession(env, credential))) return reply({},403)
+      const device = passwordMatch ? null : await deviceSession(env,credential)
+      if (!passwordMatch && !device) return reply({},403)
       const {action, slot, service, target} = await request.json()
+      if (action === 'renew' || action === 'forget') {
+        if (!device) return reply({},403)
+        const updated = await updateDevice(env,device,action === 'forget')
+        return updated ? reply(updated) : reply({},403)
+      }
       if (action === 'remember') return passwordMatch ? reply(await issueSession(env)) : reply({},403)
       if (action === 'status') return reply((await env.DB.prepare('SELECT slot,email FROM google_links').all()).results)
       if (action === 'connect' && Object.hasOwn(scopes, slot)) {

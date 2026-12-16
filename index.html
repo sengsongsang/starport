@@ -1,8 +1,9 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>STARPORT · 잠금</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#183d39,#091014 70%);color:#f3fbfa;font:15px system-ui,sans-serif}form{width:min(380px,92vw);padding:36px 28px 18px;text-align:center;border:1px solid #47615f;border-radius:22px;background:#142125;box-shadow:0 22px 70px #020a0c80}h1{font:900 23px Arial;letter-spacing:3px;margin:0 0 24px}b{color:#42eac0;font-size:31px}label{color:#c1d4d2}input,button{display:block;width:100%;border-radius:11px}input{background:#091416;color:white;text-align:center;font:26px monospace;letter-spacing:.45em;padding:15px 0 15px .45em;border:1px solid #41625f;margin:20px 0 14px;outline-color:#42eac0}button{background:#42eac0;color:#062720;font:bold 16px system-ui;padding:14px;border:none;cursor:pointer}button:disabled{opacity:.65}p{min-height:20px;color:#ffa9b7;font-size:14px}
+label{display:block;text-align:left;font-size:13px}input{margin:7px 0 18px;height:50px}#userId{font:17px system-ui;letter-spacing:.04em;padding:0 12px}button{display:grid;place-items:center;padding:12px}button:hover{background:#76f5d5}
 </style>
-<form><h1><b>✦</b> STARPORT</h1><label for="pin">6자리 PIN을 입력하세요</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required autofocus><button>잠금 해제</button><p role="alert"></p></form>
+<form><h1><b>✦</b> STARPORT</h1><label for="userId">ID</label><input id="userId" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus><label for="pin">PIN · 6자리</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required><button aria-label="잠금 해제" title="잠금 해제"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M8 10V6a4 4 0 0 1 8 0M12 15v2"/></svg></button><p role="alert"></p></form>
 <script>
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 async function unlock(code){
@@ -12,19 +13,23 @@ const page=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes('WzjGE0qFvOV8wxT
 window.starportKey=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:new TextEncoder().encode('starport-local-v1'),iterations:600000},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
 return new TextDecoder().decode(page)
 }
-const field=document.querySelector('input'),button=document.querySelector('button'),msg=document.querySelector('p')
+const userId=document.querySelector('#userId'),field=document.querySelector('#pin'),button=document.querySelector('button'),msg=document.querySelector('p')
 field.oninput=()=>{field.value=field.value.replace(/[^0-9]/g,'');msg.textContent=''}
 document.querySelector('form').onsubmit=async event=>{
 event.preventDefault()
 if(button.disabled)return
 button.disabled=true
 let page
-try{page=await unlock(field.value)}catch{
-field.value='';msg.textContent='PIN이 올바르지 않습니다.';field.focus()
+try{
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(userId.value))
+ if(Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')!=='dadb07ddeea38868080e6ac84a067574a63395e2a664653a7c1af078905e2c74')throw Error()
+ page=await unlock(field.value)
+}catch{
+field.value='';msg.textContent='ID 또는 PIN이 올바르지 않습니다.';field.focus()
 setTimeout(()=>button.disabled=false,900);return}
 field.value=''
 const appScript = /<script>\s*const \$=s=>document\.querySelector\(s\),btn=[\s\S]*?<\/script>/;
-page = page.replace(appScript, '<script src="./app.js?v=47d3c50"><\/script>');
+page = page.replace(appScript, '<script src="./app.js?v=828c32b"><\/script>');
 document.open();document.write(page);document.close()
 }
 </script></html>
