@@ -106,6 +106,19 @@ function show(title){
  dlg.scrollTop=0
 }
 function setupDialogs(){
+ const title=dlg.querySelector('h2')
+ const close=$('#closeBtn')
+ const bar=document.createElement('div')
+ bar.className='sp-dialog-bar'
+ const parents=new Set([title.parentElement,close.parentElement])
+ close.type='button'
+ close.setAttribute('aria-label','닫기')
+ close.textContent='×'
+ bar.append(title,close)
+ dlg.prepend(bar)
+ for(const parent of parents){
+  if(parent!==dlg&&!parent.children.length&&!parent.textContent.trim())parent.remove()
+ }
  const style=document.createElement('style')
  style.textContent=`
  body dialog{
@@ -115,14 +128,28 @@ function setupDialogs(){
  }
  body dialog::backdrop{background:#040a0c99;backdrop-filter:blur(6px)}
  body dialog :is(header,h2,#panel){background:transparent;color:#f0faf7;border-color:#ffffff1f}
- body dialog #panel :is(input,select,textarea,button),body dialog #closeBtn{
+ body dialog #panel :is(input,select,textarea,button){
   background:#192426;color:#eff9f7;border-color:#a9cdca38;accent-color:#49e6bc;outline-color:#49e6bc
  }
- body dialog #panel :is(button:hover,.go),body dialog #closeBtn:hover{background:#45e7bb;color:#07251d}
+ body dialog #panel :is(button:hover,.go){background:#45e7bb;color:#07251d}
  body dialog #panel :is(a,button:focus-visible){color:#7ef1d6}
  body dialog #panel :is(label,p){color:#c6d5d5}
  body dialog[open]{display:flex;flex-direction:column;overflow:hidden}
- body dialog>h2{flex:none!important}
+ body dialog>.sp-dialog-bar{
+  display:flex;align-items:center;gap:10px;flex:none;margin:0 0 12px;padding:0;
+  border:0;background:none;box-shadow:none
+ }
+ body dialog .sp-dialog-bar>h2{
+  flex:1;min-width:0;margin:0;padding:0;border:0;box-shadow:none;background:none
+ }
+ body dialog .sp-dialog-bar>#closeBtn{
+  all:unset;display:grid;place-items:center;flex:none;margin-left:auto;
+  width:32px;height:32px;border-radius:50%;color:#c4d6d5;
+  font:400 23px/1 system-ui;cursor:pointer
+ }
+ body dialog .sp-dialog-bar>#closeBtn:hover{background:#ffffff14;color:#76f1d2}
+ body dialog .sp-dialog-bar>#closeBtn:focus-visible{outline:2px solid #76f1d2}
+ @media(max-width:768px){body dialog .sp-dialog-bar>#closeBtn{width:40px;height:40px}}
  body dialog #panel{min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
  body dialog.sp-finance{width:min(1000px,94vw);max-width:94vw;padding:clamp(12px,2vw,26px)}
  body dialog.sp-finance #panel{display:block;max-height:none;width:100%;padding:0}
@@ -132,12 +159,10 @@ function setupDialogs(){
  @media(min-width:769px){
   body dialog[open]{width:min(740px,94vw);max-height:94dvh;cursor:grab}
   body dialog.sp-finance{height:min(840px,94dvh);width:min(1060px,94vw);padding:clamp(12px,2vh,22px)}
-  body dialog.sp-finance h2{margin:0 0 10px}
   body dialog :is(button,a,summary){cursor:pointer}
   body dialog :is(input,textarea){cursor:auto}
   body dialog h2{flex:1;cursor:grab;touch-action:none;user-select:none}
   body dialog h2:active{cursor:grabbing}
-  body dialog h2::after{content:'';display:inline-block;width:36px;height:4px;border-block:1px solid #c0d7d655;margin:0 16px;vertical-align:middle}
  }
  `
  document.head.append(style)
