@@ -128,34 +128,54 @@ function setupDialogs(){
  body dialog.sp-finance h2 button[aria-pressed=true]{background:#47eabd20;color:#64f5ce}
  @media(min-width:769px){
   body dialog.sp-finance{height:min(760px,88dvh)}
-  body dialog h2{cursor:grab;touch-action:none;user-select:none}
+  body dialog h2{flex:1;cursor:grab;touch-action:none;user-select:none}
   body dialog h2:active{cursor:grabbing}
   body dialog h2::after{content:'';display:inline-block;width:36px;height:4px;border-block:1px solid #c0d7d655;margin:0 16px;vertical-align:middle}
  }
  `
  document.head.append(style)
- const handle=dlg.querySelector('h2')
+ installPopupDrag(dlg,dlg.querySelector('h2'))
+}
+function installPopupDrag(popup,handle){
  const desktop=matchMedia('(min-width:769px)')
  let drag
- dlg.addEventListener('pointerdown',event=>{
-  if(!desktop.matches||event.button!==0||event.target.closest('button,input,a,textarea,select'))return
-  const box=dlg.getBoundingClientRect()
-  if(!handle.contains(event.target)&&event.clientY>handle.getBoundingClientRect().bottom)return
-  const [x,y]=dlg.style.translate.split(' ').map(parseFloat)
-  drag={id:event.pointerId,box,x:x||0,y:y||0,left:event.clientX,top:event.clientY}
-  dlg.setPointerCapture(event.pointerId)
+ function stop(event){
+  if(!drag||(event?.pointerId!=null&&event.pointerId!==drag.id))return
+  const {id}=drag
+  drag=null
+  if(handle.hasPointerCapture(id))handle.releasePointerCapture(id)
+ }
+ function reset(){
+  stop()
+  popup.style.removeProperty('translate')
+ }
+ handle.addEventListener('pointerdown',event=>{
+  if(!desktop.matches||!event.isPrimary||event.button!==0||
+     event.target.closest('button,input,a,textarea,select,label,[contenteditable]'))return
+  stop()
+  handle.setPointerCapture(event.pointerId)
+  const [x,y]=popup.style.translate.split(' ').map(parseFloat)
+  drag={id:event.pointerId,box:popup.getBoundingClientRect(),x:x||0,y:y||0,left:event.clientX,top:event.clientY}
   event.preventDefault()
  })
- dlg.addEventListener('pointermove',event=>{
+ handle.addEventListener('pointermove',event=>{
   if(!drag||event.pointerId!==drag.id)return
+  if(!(event.buttons&1))return stop(event)
   const {box,x,y,left,top}=drag
+  if(!drag.moved&&Math.hypot(event.clientX-left,event.clientY-top)<4)return
+  drag.moved=true
   const dx=Math.max(-box.left,Math.min(innerWidth-box.right,event.clientX-left))
   const dy=Math.max(-box.top,Math.min(innerHeight-box.bottom,event.clientY-top))
-  dlg.style.translate=(x+dx)+'px '+(y+dy)+'px'
+  popup.style.translate=(x+dx)+'px '+(y+dy)+'px'
  })
- dlg.addEventListener('lostpointercapture',()=>{drag=null})
- window.addEventListener('resize',()=>{drag=null;dlg.style.removeProperty('translate')})
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(type,stop)
+ window.addEventListener('blur',stop)
+ document.addEventListener('visibilitychange',stop)
+ window.addEventListener('resize',reset)
+ popup.addEventListener('close',reset)
+ return reset
 }
+
 setupDialogs()
 btn('#closeBtn',()=>dlg.close())
 btn('#target',()=>{show('서비스 선택');services.forEach(([name],i)=>{let el=document.createElement('button');el.textContent=name;el.onclick=()=>{select(i);dlg.close()};panel.append(el)})})
@@ -1195,6 +1215,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  *{box-sizing:border-box}
  article{height:100%;display:flex;flex-direction:column;background:#101b20f7;backdrop-filter:blur(20px);border:1px solid #a6ebe750;border-radius:19px;box-shadow:0 20px 80px #0008;padding:16px;gap:12px}
  header,footer,nav,label{display:flex;align-items:center;gap:7px}
+ @media(min-width:769px){header{cursor:grab;touch-action:none;user-select:none}header:active{cursor:grabbing}}
  header{font-size:17px;font-weight:700;justify-content:space-between}
  button,select{border:1px solid #ffffff27;border-radius:9px;padding:9px;background:#ffffff0b;color:inherit;font:inherit;cursor:pointer}
  option{background:#172429}
@@ -1228,6 +1249,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  <footer><button id="reset">초기화</button><button id="cancel">취소</button><button id="apply">적용</button></footer>
  </article>`
  const find=s=>root.querySelector(s)
+ const resetStudioDrag=installPopupDrag(host,find('header'))
  const preset=find('#preset'),message=find('article>p')
  mountWallpaper(find('#wallpaper'))
  const controls=new Map()
@@ -1286,6 +1308,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
   else preset.focus()
  }
  function close(){
+  resetStudioDrag()
   host.hidden=true
   draft={...saved}
   render()
