@@ -1614,6 +1614,14 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  heading.before(top)
  top.innerHTML='<div><small>STARPORT / WORKSPACE</small></div>'
  top.firstChild.append(heading)
+ const mobileMenu=createButton('',event=>{
+  event.stopPropagation()
+  $('#menu').click()
+ })
+ mobileMenu.className='sp-dashboard-menu'
+ mobileMenu.setAttribute('aria-label','메뉴 열기')
+ mobileMenu.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>'
+ top.prepend(mobileMenu)
  const host=document.createElement('div')
  host.hidden=true
  document.body.append(host)
@@ -1875,7 +1883,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
   body main dialog.sp-page #panel{padding-bottom:85px}
   body main dialog.sp-page #closeBtn{display:grid}
  }
- .sp-quick,.sp-card-grid .sp-clock>.sp-date{display:none}
+ .sp-dashboard .sp-dashboard-menu,.sp-quick,.sp-card-grid .sp-clock>.sp-date{display:none}
  body.sp-light{
   --sp-ink:#172f35!important;--sp-accent:#006c5c!important;--sp-dark:white!important;
   --surface:#f9fffeeb;--edge:#21463e26;--muted:#435e64;
@@ -1911,22 +1919,25 @@ function installWorkspace(rooms,footer,toggle,createButton){
    position:fixed;inset:0;display:block;width:auto;height:auto;min-height:0;max-height:none;
    margin:0;padding:0;transform:none;translate:none;overflow:hidden;box-sizing:border-box
   }
-  body.sp-on:not(:has(dialog.sp-page[open])) .sp-office-bar{
-   height:0;min-height:0;margin:0;padding:0;overflow:visible;transform:none;backdrop-filter:none
-  }
-  body.sp-on:not(:has(dialog.sp-page[open])) #menu{
-   position:fixed;inset:calc(env(safe-area-inset-top) + 4px) auto auto 10px;
-   width:44px;height:44px;display:grid;place-items:center;box-sizing:border-box;
-   padding:0;margin:0;transform:none;z-index:2
-  }
+  body.sp-on:not(:has(dialog.sp-page[open])) :is(.sp-office-bar,#menu){display:none!important}
   body.sp-on .sp-dashboard{
-   position:fixed;inset:calc(env(safe-area-inset-top) + 54px) 12px 0;
-   width:auto;height:auto;margin:0 auto;max-width:590px;box-sizing:border-box;
+   position:fixed;inset:calc(env(safe-area-inset-top) + 12px) 12px 0;
+   display:block;width:auto;height:auto;margin:0 auto;max-width:590px;box-sizing:border-box;
    padding:0 4px calc(88px + env(safe-area-inset-bottom));overflow-y:auto;scrollbar-width:thin
   }
-  .sp-dashboard .sp-top{margin:0 0 15px}
-  .sp-dashboard .sp-top h1{font-size:clamp(23px,7cqw,31px)}
-  .sp-dashboard .sp-top small{font-size:9px;margin-bottom:4px}
+  body.sp-on .sp-dashboard .sp-top{
+   display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;
+   gap:8px;margin:0 0 14px;padding:0;position:static;height:auto;text-align:left
+  }
+  body.sp-on .sp-top .sp-dashboard-menu{
+   all:unset;display:grid;place-items:center;width:44px;height:44px;
+   color:inherit;cursor:pointer;border-radius:12px
+  }
+  body.sp-on .sp-top .sp-dashboard-menu:focus-visible{outline:2px solid var(--sp-accent)}
+  body.sp-on .sp-top .sp-dashboard-menu:active{background:#81cfc630}
+  body.sp-on .sp-dashboard .sp-top>div{display:block;position:static;margin:0;padding:0;height:auto}
+  body.sp-on .sp-dashboard .sp-top h1{font-size:clamp(23px,7cqw,31px);margin:0;padding:0}
+  body.sp-on .sp-dashboard .sp-top small{font-size:9px;margin:0 0 4px;padding:0}
   .sp-dashboard .sp-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
   body.sp-on .sp-dashboard .sp-card-grid .sp-clock{
    width:100%;grid-column:1/-1;display:grid;grid-template-columns:1fr 39%;grid-template-rows:1fr auto 1fr;
