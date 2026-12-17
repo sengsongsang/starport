@@ -548,10 +548,25 @@ function clearGoogle(part='all'){
  }
  if(part!=='mail'){
  calendarGeneration++;calendarAccount='';delete tokens[4];status(4,false)
+ updateCalendarLink()
  if($('#agenda'))$('#agenda').textContent='Google Calendar 연결 필요'
  }
 }
+function updateCalendarLink(){
+ const link=$('#calendarLink')
+ if(!link)return
+ const url=new URL('https://calendar.google.com/calendar/r')
+ if(calendarAccount){
+  url.searchParams.set('authuser',calendarAccount)
+  link.href=url.href
+ }else{
+  const chooser=new URL('https://accounts.google.com/AccountChooser')
+  chooser.searchParams.set('continue',url.href)
+  link.href=chooser.href
+ }
+}
 function summaryGoogle(){
+ updateCalendarLink()
  if($('#mailStatus'))$('#mailStatus').textContent=mailAccount?mailAccount+' · '+googleNames.slice(0,2).map((n,i)=>n+(verified[i+2]?' ✓':tokens[i+2]?' 확인 필요':' 미연결')).join(' / '):'메일과 파일을 관리할 계정을 선택하세요.'
  if($('#detach'))$('#detach').hidden=!mailAccount
  if($('#calStatus'))$('#calStatus').textContent=calendarAccount?calendarAccount+(verified[4]?' · 일정 조회 가능':' · 권한 확인 필요'):'일정 전용 계정을 따로 선택할 수 있습니다.'
@@ -663,7 +678,7 @@ btn('#handoff',async()=>{
 })
 async function mailPanel(only=false){
  await ready;show(only?'Google 통합 연결':'Gmail')
- if(only){panel.innerHTML='<div class="row"><a target="_blank" rel="noopener" href="https://mail.google.com/">Gmail ↗</a><a target="_blank" rel="noopener" href="https://drive.google.com/">Drive ↗</a><a target="_blank" rel="noopener" href="https://calendar.google.com/">Calendar ↗</a></div><p>메일·파일 계정과 일정 계정을 각각 연결하세요.</p>'+'<label>Google 계정 · 선택 입력<input id="mailAddress" type="email" placeholder="name@gmail.com" autocomplete="email"></label><div class="scope"><label><input type="checkbox" checked id="scope0">Gmail</label><label><input type="checkbox" checked id="scope1">Drive 목록</label></div><div class="row"><button class="go" id="authorize">Gmail·Drive 연결</button><button id="detach">연결 해제</button></div><p role="status" id="mailStatus"></p><details id="googleConfig" hidden><input id="webId"></details>'+calButtons+'<p>메일 읽기, 파일 목록, 일정 조회만 요청합니다. 동기화 서버를 사용하면 저장된 연결을 불러올 수 있습니다.</p><p id="note"></p>';setupMail();return}
+ if(only){panel.innerHTML='<div class="row"><a target="_blank" rel="noopener" href="https://mail.google.com/">Gmail ↗</a><a target="_blank" rel="noopener" href="https://drive.google.com/">Drive ↗</a><a target="_blank" rel="noopener noreferrer" id="calendarLink">Calendar ↗</a></div><p>메일·파일 계정과 일정 계정을 각각 연결하세요.</p>'+'<label>Google 계정 · 선택 입력<input id="mailAddress" type="email" placeholder="name@gmail.com" autocomplete="email"></label><div class="scope"><label><input type="checkbox" checked id="scope0">Gmail</label><label><input type="checkbox" checked id="scope1">Drive 목록</label></div><div class="row"><button class="go" id="authorize">Gmail·Drive 연결</button><button id="detach">연결 해제</button></div><p role="status" id="mailStatus"></p><details id="googleConfig" hidden><input id="webId"></details>'+calButtons+'<p>메일 읽기, 파일 목록, 일정 조회만 요청합니다. 동기화 서버를 사용하면 저장된 연결을 불러올 수 있습니다.</p><p id="note"></p>';setupMail();return}
  panel.innerHTML=`<div class="sp-mail">
   <div class="sp-mail-actions">
    <button id="inboxTab" aria-pressed="true">받은편지함</button>
@@ -791,6 +806,7 @@ async function restoreGoogle(login=false) {
    tokens[4]='server'
   }
  }
+ updateCalendarLink()
  await Promise.allSettled([verifyGoogle(2),verifyGoogle(3),tokens[4] && read(calRoot+'?maxResults=1',4)])
  if(generation===syncGeneration){
   summaryGoogle()
