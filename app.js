@@ -1861,22 +1861,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
   .sp-dashboard .sp-top{margin:0 0 15px}
   .sp-dashboard .sp-top h1{font-size:clamp(23px,7cqw,31px)}
   .sp-dashboard .sp-top small{font-size:9px;margin-bottom:4px}
-  .sp-dashboard body :is(#sp-actions>button,#sp-prompt){
-  --tint:#063e3dcc;--rim:#abffed99;--gleam:#61ffda59;
-  box-sizing:border-box;color:#edfffb;border:1px solid var(--rim);
-  background:radial-gradient(ellipse 75% 38% at 34% 4%,#ffffff96,transparent 93%),
-   radial-gradient(ellipse 68% 36% at 68% 102%,var(--gleam),transparent),
-   linear-gradient(150deg,#97ffe843 5%,#affff919 44%,transparent 46%),var(--tint);
-  -webkit-backdrop-filter:blur(15px) saturate(165%);backdrop-filter:blur(15px) saturate(165%);
-  box-shadow:inset 0 1px 1px #ffffffbf,inset 0 -2px 4px #74ffe94d,inset 0 0 10px #91ffe92e,
-   0 6px 16px #001a2240,0 0 14px #28edbd26
- }
- body.sp-light :is(#sp-actions>button,#sp-prompt){
-  --tint:#c0f5eac9;--rim:#44998c80;--gleam:#33dabb80;color:#064b43
- }
- body :is(#sp-actions>button,#sp-prompt):is(:hover,:focus-visible){border-color:currentColor}
- body :is(#sp-actions>button,#sp-prompt):active{filter:brightness(.92)}
- .sp-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  .sp-dashboard .sp-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
   body.sp-on .sp-dashboard .sp-card-grid .sp-clock{
    width:100%;grid-column:1/-1;display:grid;grid-template-columns:1fr 39%;grid-template-rows:1fr auto 1fr;
    text-align:left;padding:18px 5%;border-radius:24px;min-height:160px;gap:4px;color:white;
