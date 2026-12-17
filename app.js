@@ -1280,7 +1280,7 @@ btn('#calendar',()=>{
   for(const item of items){
    const row=feedNode('div','','sp-cal-event')
    const label=calTypes[item.kind]+(item.source===calTypes[item.kind]?'':' · '+item.source)
-   row.append(feedNode('b',label+' · '+(node===tip?item.hours:item.when),'cal-'+item.kind),document.createTextNode(item.title))
+   row.append(feedNode('b',node===tip?item.hours:label+' · '+item.when,'cal-'+item.kind),document.createTextNode(item.title))
    node.append(row)
   }
  }
@@ -1400,12 +1400,21 @@ btn('#calendar',()=>{
     b.removeAttribute('aria-label')
     const entries=onDay(i+1)
     if(!entries.length)return
-    b.setAttribute('aria-label',(i+1)+'일 일정 '+entries.length+'건')
-    const dot=feedNode('i','','sp-dot')
+    const kinds=Object.keys(calTypes).filter(kind=>entries.some(item=>item.kind===kind))
+    b.setAttribute('aria-label',(i+1)+'일 '+kinds.map(k=>calTypes[k]).join(', ')+' '+entries.length+'건')
+    const ns='http://www.w3.org/2000/svg'
+    const dot=document.createElementNS(ns,'svg')
+    dot.setAttribute('class','sp-dot')
     dot.setAttribute('aria-hidden','true')
-    for(const kind of Object.keys(calTypes)){
-     if(entries.some(item=>item.kind===kind))dot.append(feedNode('em',star,'cal-'+kind))
-    }
+    dot.setAttribute('viewBox','0 0 '+(20*kinds.length)+' 20')
+    dot.style.setProperty('--stars',kinds.length)
+    kinds.forEach((kind,index)=>{
+     const mark=document.createElementNS(ns,'path')
+     mark.setAttribute('class','cal-'+kind)
+     mark.setAttribute('transform','translate('+20*index+' 0)')
+     mark.setAttribute('d','M10 1Q12 8 19 10Q12 12 10 19Q8 12 1 10Q8 8 10 1Z')
+     dot.append(mark)
+    })
     dot.onpointerenter=e=>preview(e,entries)
     dot.onpointerleave=dot.onmouseleave=hide
     b.append(dot)
@@ -2641,8 +2650,8 @@ function installWorkspace(rooms,footer,toggle,createButton){
  }
  .sp-month-grid>*{display:grid;place-items:center;box-sizing:border-box;font:600 13px system-ui;min-height:36px}
  .sp-month-grid>:not(:nth-child(7n)){border-right:1px solid var(--line)}
- .sp-month-grid :nth-child(7n+1){color:#f5898d}
- body.sp-light .sp-month-grid :nth-child(7n+1){color:#af4147}
+ .sp-month-grid>:nth-child(7n+1){color:#f5898d}
+ body.sp-light .sp-month-grid>:nth-child(7n+1){color:#af4147}
  body main dialog.sp-page #panel .sp-month-grid button,.sp-month-grid>.sp-blank{
   position:relative;border:0;border-radius:0;border-top:1px solid var(--line);
   border-right:1px solid var(--line);min-height:0;aspect-ratio:1.26;min-width:0;width:100%;
@@ -2668,8 +2677,12 @@ function installWorkspace(rooms,footer,toggle,createButton){
  }
  .sp-calendar{--mint:#55f1c8}
  body.sp-light .sp-calendar{--mint:#007460}
- .sp-month-grid .sp-dot{position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:30px;height:42%;display:grid;place-items:center;
-  font:normal clamp(16px,1.65vw,22px)/1 system-ui;color:var(--mint);text-shadow:0 0 9px #33ffd578}
+ .sp-month-grid button>svg.sp-dot{
+  position:absolute;inset:64% auto auto 50%;transform:translate(-50%,-50%);
+  width:min(92%,calc(var(--stars) * 19px));height:38%;display:block;pointer-events:all
+ }
+ .sp-month-grid .sp-dot path{fill:var(--star);pointer-events:none}
+ .sp-month-grid .sp-dot:hover{filter:drop-shadow(0 0 3px #87eed880)}
  .sp-calendar .cal-event{--star:var(--mint)}
  .sp-calendar .cal-task{--star:#70bbff}
  .sp-calendar .cal-birthday{--star:#ffb861}
@@ -2678,9 +2691,6 @@ function installWorkspace(rooms,footer,toggle,createButton){
  body.sp-light .cal-birthday{--star:#994e00}
  body.sp-light .cal-holiday{--star:#b12e42}
  .sp-calendar .sp-cal-event>b,.sp-calendar em{color:var(--star);font-style:normal}
- .sp-calendar .sp-dot{display:flex;align-items:center;justify-content:center;width:100%;text-shadow:none}
- .sp-dot em{font-size:clamp(12px,1.5vw,19px);text-shadow:0 0 7px color-mix(in srgb,currentColor 35%,transparent)}
- .sp-dot:hover em{text-shadow:0 0 9px currentColor}
  .sp-filters{display:flex;gap:6px;margin-bottom:12px}
  body main dialog.sp-page #panel .sp-calendar .sp-filters button{gap:5px;padding:0 10px;min-height:34px;background:#88caba0e}
  body main dialog.sp-page #panel .sp-calendar .sp-filters button[aria-pressed=false]{opacity:.5;text-decoration:line-through}
@@ -2688,8 +2698,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
  @media(max-width:600px){
   .sp-filters{gap:3px}
   body main dialog.sp-page #panel .sp-calendar .sp-filters button{flex:1;font-size:12px;padding:0;gap:2px}
-  .sp-dot:has(em:nth-child(3)) em{font-size:10px}
-  .sp-dot:has(em:nth-child(4)) em{font-size:8px}
+  .sp-month-grid button>svg.sp-dot{top:69%}
  }
  .sp-cal-tip{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(300px,90vw);max-height:45vh;overflow:hidden;padding:14px;background:#142526;color:white;border:1px solid #ffffff38;border-radius:14px;box-shadow:0 12px 36px #0005;pointer-events:none;overflow-wrap:anywhere;z-index:9999}
  body.sp-light .sp-cal-tip{background:#f6fffd;color:#142526}
