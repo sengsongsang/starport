@@ -137,6 +137,7 @@ $('main').addEventListener('click',e=>{if(!e.target.closest('#menu'))side.classL
 btn('#example',()=>{q.value=services[current][4];resizeQuery();focusCommand()})
 btn('#launch',()=>window.open(services[current][3],'_blank','noopener,noreferrer'))
 function show(title,page=false){
+ q.closest('.sp-composer')?.classList.remove('sp-writing')
  if(dlg.open&&dlg.classList.contains('sp-page')){
   dlg.dispatchEvent(new Event('sp-leave'))
   if(!page)dlg.close()
@@ -306,7 +307,23 @@ dlg.addEventListener('close',()=>{
  }
 })
 btn('#closeBtn',()=>dlg.classList.contains('sp-page')?$('#home').click():dlg.close())
-btn('#target',()=>{show('서비스 선택');services.forEach(([name],i)=>{let el=document.createElement('button');el.textContent=name;el.onclick=()=>{select(i);dlg.close()};panel.append(el)})})
+// Service selection must leave the underlying workspace and its draft intact.
+function installServicePicker(){
+ const picker=document.createElement('dialog')
+ picker.className='sp-picker'
+ picker.innerHTML='<h2>서비스 선택<button type="button" aria-label="닫기">×</button></h2>'
+ picker.querySelector('button').onclick=()=>picker.close()
+ services.forEach(([name],i)=>{
+  const button=document.createElement('button')
+  button.textContent=name
+  button.onclick=()=>{select(i);picker.close()}
+  picker.append(button)
+ })
+ installPopupDrag(picker,picker.querySelector('h2'))
+ document.body.append(picker)
+ btn('#target',event=>{event.preventDefault();picker.showModal()})
+}
+installServicePicker()
 btn('#historyBtn',()=>{show('피드 · 현재 탭',true);let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
 btn('#settings',()=>{
 show('연결 설정')
@@ -804,7 +821,7 @@ function bindGoogleSync(slot,start,stop,message) {
 }
 function focusCommand(){
  const shell=q.closest('.sp-composer')
- if(shell&&matchMedia('(max-width: 768px)').matches){
+ if(shell&&(matchMedia('(max-width: 768px)').matches||dlg.matches('.sp-page[open]'))){
   shell.classList.add('sp-writing')
   resizeQuery()
  }
@@ -862,7 +879,7 @@ function openFinance(direct=false){
  }
  container.hidden=true
 }
-function installMobileCommands(shell){
+function installCommands(shell){
  const mobile=matchMedia('(max-width: 768px)')
  const dock=document.createElement('div')
  dock.id='sp-actions'
@@ -881,7 +898,13 @@ function installMobileCommands(shell){
  close.textContent='⌄ 접기'
  close.setAttribute('aria-label','명령문 입력창 접기')
  shell.append(close)
- document.body.append(dock)
+ const promptButton=document.createElement('button')
+ promptButton.type='button'
+ promptButton.id='sp-prompt'
+ promptButton.setAttribute('aria-label','명령문 입력창 열기')
+ promptButton.innerHTML='<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M6 9l3 3-3 3m6 0h5"/></svg>'
+ promptButton.onclick=focusCommand
+ document.body.append(dock,promptButton)
  function expand(active){
   choices.hidden=!active
   fab.setAttribute('aria-expanded',String(active))
@@ -890,7 +913,8 @@ function installMobileCommands(shell){
  function fold(){
   shell.classList.remove('sp-writing')
   expand(false)
-  fab.focus({preventScroll:true})
+  const button=mobile.matches?fab:promptButton
+  button.focus({preventScroll:true})
  }
  fab.onclick=()=>expand(choices.hidden)
  close.onclick=fold
@@ -907,8 +931,8 @@ function installMobileCommands(shell){
   if(!choices.hidden&&!dock.contains(event.target))expand(false)
  })
  document.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||!mobile.matches||document.querySelector('dialog[open]')||event.isComposing)return
-  if(!choices.hidden||shell.contains(event.target))fold()
+  if(event.key!=='Escape'||document.querySelector(':modal')||event.isComposing)return
+  if(!choices.hidden||shell.classList.contains('sp-writing'))fold()
  })
  mobile.addEventListener('change',()=>{
   expand(false)
@@ -979,7 +1003,7 @@ function installSidebarDesign() {
    shell=shell.parentElement
   }
   shell.classList.add('sp-composer')
-  installMobileCommands(shell)
+  installCommands(shell)
  }
  const buttons=[...side.querySelectorAll('button:not([aria-haspopup])')]
  function highlight(selected) {
@@ -1383,7 +1407,33 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  body #run{background:var(--sp-accent);color:var(--sp-dark);border-color:transparent;box-shadow:none}
  body #run:hover{filter:brightness(1.1)}
  body form:has(#query) button:focus-visible{outline:2px solid var(--sp-accent);outline-offset:2px}
- #sp-actions,#sp-fold{display:none}
+ #sp-actions,#sp-fold,#sp-prompt{display:none}
+ aside.starport-sidebar .sp-lock{display:flex;align-items:center;gap:9px}
+ body .sp-composer.sp-writing:has(#query){
+  background:linear-gradient(125deg,#efffff20,transparent 44%,#70ffda0b),#0b1b21a6;
+  backdrop-filter:blur(24px) saturate(150%);border:1px solid #d7fff559;
+  box-shadow:inset 0 1px 1px #ffffff47,inset 0 -1px #baffed22,0 16px 45px #0006
+ }
+ @media(min-width:769px){
+  body:has(dialog.sp-page[open]) .sp-composer:not(.sp-writing){display:none!important}
+  body:has(dialog.sp-page[open]):not(:has(.sp-writing)) #sp-prompt,
+  body:has(dialog.sp-page[open]) .sp-writing #sp-fold{
+   display:grid;place-items:center;cursor:pointer;border-radius:24px;
+   color:#a2ffe7;border:1px solid #cafff458;background:linear-gradient(145deg,#dfffff24,transparent),#0c2228bd;
+   backdrop-filter:blur(20px);box-shadow:inset 0 1px #fff3,0 8px 22px #0005
+  }
+  body #sp-prompt{position:fixed;right:34px;bottom:32px;width:52px;height:52px;z-index:90}
+  body #sp-prompt:hover{color:white;border-color:var(--sp-accent)}
+  body:has(dialog.sp-page[open]) .sp-composer.sp-writing:has(#query){
+   position:fixed;z-index:91;inset:auto auto 32px var(--prompt-center);translate:-50% 0;
+   width:min(920px,var(--prompt-width));max-width:none;margin:0;overflow:visible
+  }
+  body .sp-composer #sp-fold{position:absolute;right:0;bottom:calc(100% + 9px);width:76px;height:36px;font:600 14px system-ui}
+  @media(prefers-reduced-motion:no-preference){
+   body .sp-composer.sp-writing{animation:sp-float-in .2s ease-out}
+   @keyframes sp-float-in{from{opacity:0;translate:-50% 8px}}
+  }
+ }
  @media(max-width:768px){
   body .sp-composer:not(.sp-writing):has(#query){display:none!important}
   body:not(:has(.sp-writing,aside.open)) #sp-actions{
@@ -1678,10 +1728,12 @@ function installWorkspace(rooms,footer,toggle,createButton){
   picker.showModal()
  })
  settings.setAttribute('aria-haspopup','dialog')
- footer.prepend(settings)
+ footer.append(settings)
  const lock=[...side.querySelectorAll('button,a')].find(el=>/잠그기|^잠금$/.test(el.textContent.trim()))
  if(lock){
-  lock.textContent='Lock'
+  lock.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg> Lock'
+  lock.classList.add('sp-lock')
+  lock.after(settings)
   lock.setAttribute('aria-label','Lock')
  }
  home.textContent='홈'
@@ -1725,6 +1777,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
  `
  document.head.append(style)
  home.onclick=()=>{
+  q.closest('.sp-composer')?.classList.remove('sp-writing')
   side.classList.remove('open')
   if(dlg.matches('.sp-page[open]')){
    dlg.dispatchEvent(new Event('sp-leave'))
@@ -1739,7 +1792,10 @@ function installWorkspace(rooms,footer,toggle,createButton){
   const rect=rooms.getBoundingClientRect()
   const width=Math.min(1400,rect.width)
   const top=Math.max(8,Math.min(rect.top,officeTime.closest('header')?.getBoundingClientRect().top??rect.top))
-  const bottom=Math.min(innerHeight-8,rect.bottom,(q.closest('.sp-composer')||q).getBoundingClientRect().top-10)
+  const bottom=innerHeight-16
+  const shell=q.closest('.sp-composer')
+  shell?.style.setProperty('--prompt-center',rect.left+rect.width/2+'px')
+  shell?.style.setProperty('--prompt-width',Math.max(0,width-48)+'px')
   dlg.style.setProperty('--page-x',rect.left+(rect.width-width)/2+'px')
   dlg.style.setProperty('--page-y',top+'px')
   dlg.style.setProperty('--page-w',width+'px')
