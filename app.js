@@ -103,8 +103,8 @@ const verified=[false,false,false,false]
 function status(i,ok){
  verified[i]=ok
  const dot=$('#dot'+i)
- dot.classList.toggle('on',i===1||ok)
- dot.title=i===1?'메뉴 사용 가능 · 서버 연결 여부와 무관':ok?'연결됨':'미연결 또는 확인 필요'
+ dot.classList.toggle('on',i<2||ok)
+ dot.title=i<2?'메뉴 사용 가능 · 서버 연결 여부와 무관':ok?'연결됨':'미연결 또는 확인 필요'
  dot.parentElement.setAttribute('aria-label',(i===4?'캘린더':services[i][0])+' · '+dot.title)
 }
 services.forEach(([name],i)=>{
@@ -436,7 +436,7 @@ installServicePicker()
 btn('#historyBtn',()=>{show('피드 · 현재 탭',true);let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
 btn('#settings',()=>{
 show('연결 설정')
-panel.innerHTML='<p>이 기기 기억하기를 선택하면 마지막 사용일부터 30일 동안 동기화 로그인이 유지됩니다. AI는 첫 응답 성공 후 초록색으로 표시됩니다. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
+panel.innerHTML='<p>이 기기 기억하기를 선택하면 마지막 사용일부터 30일 동안 동기화 로그인이 유지됩니다. ChatGPT와 MUSE의 초록불은 메뉴를 사용할 수 있다는 뜻입니다. Gmail 연결 상태는 Gmail 표시등에서 확인하세요. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
 $('#url').value=endpoint;$('#pass').value=password
 const sync=document.createElement('div')
 sync.innerHTML='<label>Google 동기화 서버<input id="syncUrl" type="url" placeholder="https://…workers.dev"></label><label>동기화 접속 암호<input id="syncPass" type="password" autocomplete="current-password"></label><label><input type="checkbox" id="rememberDevice"> 이 기기 기억하기 (마지막 사용 후 30일)</label><button id="forgetDevice">이 기기에서 동기화 로그아웃</button><button id="syncLogin">동기화 열기</button><p id="syncMsg" role="status"></p>'
