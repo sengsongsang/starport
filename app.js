@@ -448,7 +448,135 @@ function installServicePicker(){
  document.addEventListener('scroll',event=>{if(!list.hidden&&!list.contains(event.target))dismiss()},true)
 }
 installServicePicker()
-btn('#historyBtn',()=>{show('피드 · 현재 탭',true);let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
+function feedNode(tag,text,cls){
+ const node=document.createElement(tag)
+ node.className=cls
+ node.textContent=text
+ return node
+}
+function feedButton(text,handler){
+ const button=feedNode('button',text,'sp-feed-action')
+ button.type='button'
+ button.onclick=handler
+ return button
+}
+function fileType(file){
+ const type=file.mimeType||''
+ const known={folder:'폴더',document:'문서',spreadsheet:'시트',presentation:'슬라이드',pdf:'PDF',audio:'오디오',video:'동영상',image:'이미지',text:'텍스트'}
+ return known[type.split('.').pop()]||known[type.split('/')[0]]||(/\.([a-z0-9]{1,6})$/i.exec(file.name)?.[1]?.toUpperCase()||'파일')
+}
+function driveSummary(entry){
+ const counts=new Map()
+ for(const file of entry.files){
+  const type=fileType(file)
+  counts.set(type,(counts.get(type)||0)+1)
+ }
+ if(!counts.size)return '일치하는 파일이 없어요. 파일명 일부로 다시 검색해 보세요.'
+ const total=entry.files.length+'개'+(entry.next?' 이상':'')
+ return total+' · '+[...counts].map(([type,count])=>type+' '+count).join(' · ')
+}
+function driveURLFor(file,email){
+ let url
+ try{url=new URL(file.webViewLink)}catch{}
+ if(!url||url.protocol!=='https:'||!['drive.google.com','docs.google.com','sheets.google.com','slides.google.com'].includes(url.hostname)){
+  url=new URL('https://drive.google.com/open')
+  url.searchParams.set('id',file.id)
+ }
+ url.searchParams.set('authuser',email)
+ return url.href
+}
+async function driveBatch(entry){
+ if(!tokens[3]||entry.email!==accounts[1])throw Error('Drive 계정이 변경됐어요.')
+ const escaped=entry.query.replaceAll("\\","\\\\").replaceAll("'","\\'")
+ const params=new URLSearchParams({
+  q:"trashed=false and name contains '"+escaped+"'",orderBy:'modifiedTime desc',pageSize:'25',
+  fields:'nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink)'
+ })
+ if(entry.next)params.set('pageToken',entry.next)
+ const result=await read('https://www.googleapis.com/drive/v3/files?'+params,3)
+ entry.files.push(...(result.files||[]))
+ entry.next=result.nextPageToken
+ entry.summary=driveSummary(entry)
+}
+function showDriveResults(entry,fromFeed=false){
+ show('Drive 검색 결과',true)
+ const back=feedButton(fromFeed?'← 피드':'← 홈',()=>$(fromFeed?'#historyBtn':'#home').click())
+ const heading=feedNode('div','','sp-results-head')
+ heading.append(back,feedNode('strong','“'+entry.query+'”','sp-search-title'))
+ heading.append(feedButton('다시 검색',()=>{
+  select(3)
+  q.value=entry.query
+  focusCommand()
+  resizeQuery()
+  q.select()
+ }))
+ const summary=feedNode('p',entry.summary,'sp-search-summary')
+ const rows=feedNode('div','','sp-file-list')
+ const more=feedButton('더 보기',async()=>{
+  more.disabled=true
+  try{
+   await driveBatch(entry)
+   render()
+  }catch{summary.textContent='추가 결과를 불러오지 못했어요. Drive 연결을 확인해 주세요.'}
+  finally{more.disabled=false}
+ })
+ function render(){
+  summary.textContent=entry.summary
+  more.hidden=!entry.next
+  for(const file of entry.files.slice(rows.childElementCount)){
+   const link=feedNode('a','','sp-file-link')
+   link.href=driveURLFor(file,entry.email)
+   link.target='_blank'
+   link.rel='noopener noreferrer'
+   const date=new Date(file.modifiedTime)
+   link.append(feedNode('b',fileType(file),'sp-file-type'),feedNode('strong',file.name,'sp-file-title'),
+    feedNode('time',isNaN(date)?'':'수정 '+date.toLocaleDateString('ko-KR'),'sp-file-date'),feedNode('b','열기 ↗','sp-file-open'))
+   rows.append(link)
+  }
+ }
+ panel.append(heading,summary,rows,more)
+ render()
+}
+function showFeed(){
+ show('피드 · 현재 탭',true)
+ if(!log.length)panel.append(feedNode('p','아직 작업 기록이 없습니다.','sp-empty'))
+ for(const entry of log){
+  const row=feedNode('div','','sp-activity')
+  const text=feedNode('div','','sp-activity-body')
+  text.append(feedNode('time',entry.time+' · '+entry.name+' · '+entry.action,'sp-activity-time'))
+  if(entry.email&&entry.email!==accounts[entry.service-2]){
+   text.append(feedNode('div','다른 계정의 검색 기록','sp-activity-summary'))
+   row.append(text)
+   panel.append(row)
+   continue
+  }
+  if(entry.query)text.append(feedNode('strong',entry.query,'sp-search-title'))
+  if(entry.summary)text.append(feedNode('div',entry.summary,'sp-activity-summary'))
+  row.append(text)
+  if(entry.files&&entry.email===accounts[1]&&tokens[3])row.append(feedButton('결과 보기',()=>showDriveResults(entry,true)))
+  panel.append(row)
+ }
+}
+btn('#historyBtn',showFeed)
+const driveRoom=$('section button[data-i="3"]')
+const bubble=feedNode('span','','sp-drive-bubble')
+bubble.hidden=true
+bubble.setAttribute('role','status')
+driveRoom.append(bubble)
+let roomResult
+function driveNotice(entry){
+ roomResult=entry
+ bubble.textContent=entry.files.length?'파일 '+entry.files.length+'개'+(entry.next?' 이상':'')+' 찾았어요. 결과 보기 ↗':'검색 결과가 없어요. 다시 검색 ↗'
+ bubble.hidden=false
+}
+driveRoom.onclick=()=>{
+ if(!bubble.hidden&&roomResult&&accounts[1]===roomResult.email){
+  bubble.hidden=true
+  if(roomResult.files.length)return showDriveResults(roomResult)
+ }
+ select(3)
+ focusCommand()
+}
 btn('#settings',()=>{
 show('연결 설정')
 panel.innerHTML='<p>이 기기 기억하기를 선택하면 마지막 사용일부터 30일 동안 동기화 로그인이 유지됩니다. ChatGPT와 MUSE의 초록불은 메뉴를 사용할 수 있다는 뜻입니다. Gmail 연결 상태는 Gmail 표시등에서 확인하세요. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
@@ -514,6 +642,9 @@ return r.json()}
 $('form').onsubmit=async e=>{
 e.preventDefault();let i=current,draft=q.value,v=draft.trim(),name=services[i][0],answer,action
 if(!v)return focusCommand()
+const entry={time:new Date().toLocaleTimeString('ko-KR'),name,query:i>=2?v:''}
+const origin=panel.firstChild
+if(i===3)bubble.hidden=true
 if(i<2)v=[prefs.common,prefs['rule'+i],v].filter(Boolean).join('\n\n')
 $('#run').disabled=true;out.textContent='처리 중…'
 try{
@@ -531,9 +662,24 @@ let root='https://gmail.googleapis.com/gmail/v1/users/me/messages'
 let data=await read(root+'?maxResults=5&q='+encodeURIComponent(v),i)
 answer=(await Promise.all((data.messages||[]).map(async m=>(await read(root+'/'+m.id+'?format=metadata&metadataHeaders=Subject',i)).payload.headers.find(h=>h.name.toLowerCase()==='subject')?.value||'(제목 없음)'))).join('\n');action='메일 검색'}
 else{
-let filter="trashed=false and name contains '"+v.replaceAll("\\","\\\\").replaceAll("'","\\'")+"'"
-answer=(await read('https://www.googleapis.com/drive/v3/files?pageSize=10&q='+encodeURIComponent(filter),i)).files.map(f=>f.name).join('\n');action='파일 검색'}
-log.unshift(new Date().toLocaleTimeString()+' · '+name+' · '+action)
+entry.files=[]
+entry.email=accounts[1]
+await driveBatch(entry)
+answer=entry.summary
+action='파일 검색'
+if(current===3&&origin===panel.firstChild&&!dlg.matches(':modal')){
+ if(document.body.classList.contains('sp-on')||dlg.open)showDriveResults(entry)
+ else{
+  q.closest('.sp-composer')?.classList.remove('sp-writing')
+  driveNotice(entry)
+ }
+}}
+entry.action=action
+entry.service=i
+if(action==='메일 검색')entry.email=accounts[0]
+if(action==='메일 검색')entry.summary=answer?answer.split('\n').slice(0,3).join(' · '):'검색 결과 없음'
+if(action==='외부 검색 요청')entry.summary=answer
+log.unshift(entry)
 }catch(err){if(i<2&&endpoint||i>=2)status(i,false);answer=err.message}
 finally{if(i===current)out.textContent=answer||'검색 결과가 없습니다.';$('#run').disabled=false}
 }
@@ -680,6 +826,7 @@ function clearGoogle(part='all'){
   delete tokens[n+2]
   status(n+2,false)
   if(n===0)inboxRequest++
+  if(n===1){bubble.hidden=true;roomResult=null}
   if(n===2&&$('#agenda'))$('#agenda').textContent='Google Calendar 연결 필요'
  })
  out.textContent=''
@@ -1351,6 +1498,11 @@ resumeDevice()
 
 
 
+function workspaceBounds(){
+ const bounds=side.getBoundingClientRect()
+ const left=Math.max(12,Math.ceil(bounds.right)+12)
+ return {left,width:Math.max(0,document.documentElement.clientWidth-left-12)}
+}
 function installWorkDashboard(){
  const style=document.createElement('style')
  style.textContent=`
@@ -1450,19 +1602,19 @@ function installWorkDashboard(){
   if(!modeActive||!desktop.matches)return
   const menu=$('#menu').getBoundingClientRect()
   const top=Math.max(16,menu.height?menu.bottom+6:0)
-  const room=roomsSection.getBoundingClientRect()
   const composer=q.closest('.sp-composer')||q
-  const bottom=Math.min(room.bottom,composer.getBoundingClientRect().top-10)
-  const width=Math.min(room.width,1400)
+  const bottom=composer.getBoundingClientRect().top-10
+  const {left,width}=workspaceBounds()
   const parent=dashboard.offsetParent
   const origin=parent&&getComputedStyle(parent).position!=='static'
    ?parent.getBoundingClientRect():{left:-scrollX,top:-scrollY}
-  dashboard.style.setProperty('--desk-x',room.left-origin.left+(room.width-width)/2+'px')
+  dashboard.style.setProperty('--desk-x',left-origin.left+'px')
   dashboard.style.setProperty('--desk-y',top-origin.top+'px')
   dashboard.style.setProperty('--desk-width',width+'px')
   dashboard.style.setProperty('--desk-height',Math.max(0,bottom-top)+'px')
  }
  const observer=new ResizeObserver(fitDashboard)
+ observer.observe(side)
  observer.observe(roomsSection)
  observer.observe($('#menu'))
  observer.observe(q)
@@ -1648,7 +1800,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
   body>aside.starport-sidebar{width:calc(var(--sp-sideWidth) - 24px);flex-basis:calc(var(--sp-sideWidth) - 24px);box-sizing:border-box}
  }
  @media(min-width:769px){
-  body .sp-dashboard{position:absolute;left:var(--desk-x);top:var(--desk-y);width:var(--desk-width);height:var(--desk-height);margin:0;min-height:0;overflow:auto;scrollbar-width:thin;box-sizing:border-box}
+  body .sp-dashboard{max-width:none;position:absolute;left:var(--desk-x);top:var(--desk-y);width:var(--desk-width);height:var(--desk-height);margin:0;min-height:0;overflow:auto;scrollbar-width:thin;box-sizing:border-box}
  }
  .sp-dashboard{container-type:inline-size;margin:18px auto;width:100%;max-width:1400px;color:var(--sp-ink);font:var(--sp-weight) var(--sp-size)/1.45 var(--sp-font);letter-spacing:var(--sp-tracking)}
  .sp-top,.sp-top>div{padding:0;margin:0;min-height:0}
@@ -2079,9 +2231,46 @@ function installWorkspace(rooms,footer,toggle,createButton){
  body main dialog.sp-page #closeBtn{display:none}
  body main dialog.sp-page #panel{flex:1;max-height:none;overflow:auto;overflow-wrap:anywhere;scrollbar-gutter:stable}
  body main dialog.sp-page #panel>*{min-width:0;max-width:100%;box-sizing:border-box}
+ body main dialog.sp-page #panel .sp-activity,body main dialog.sp-page #panel .sp-results-head{
+  display:flex;align-items:center;gap:14px;padding:14px 4px;border-bottom:1px solid #8ab7b733
+ }
+ body main dialog.sp-page #panel .sp-results-head .sp-search-title{flex:1;min-width:0}
+ body main dialog.sp-page #panel .sp-results-head{flex-wrap:wrap;gap:8px}
+ body main dialog.sp-page #panel .sp-activity-body{flex:1;min-width:0;display:grid;gap:5px}
+ body main dialog.sp-page #panel :is(.sp-activity-time,.sp-activity-summary,.sp-file-date){
+  position:static;font:13px/1.5 system-ui;color:inherit;opacity:.76
+ }
+ body main dialog.sp-page #panel :is(.sp-file-title,.sp-search-title){font:600 16px/1.45 system-ui;overflow-wrap:anywhere;color:inherit}
+ body main dialog.sp-page #panel button.sp-feed-action{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;width:auto;margin:0;padding:10px 14px;
+  background:#43e6be16;border:1px solid #41bc9f55;border-radius:12px;color:var(--sp-accent);font:600 14px system-ui
+ }
+ body main dialog.sp-page #panel button.sp-feed-action[hidden]{display:none}
+ body main dialog.sp-page #panel .sp-file-link{
+  display:grid;grid-template-columns:80px minmax(0,1fr) auto 72px;align-items:center;gap:12px;
+  text-decoration:none;padding:16px 6px;color:inherit;border-bottom:1px solid #8ab7b72b
+ }
+ body main dialog.sp-page #panel .sp-file-link:hover{background:#68edc411}
+ .sp-file-type,.sp-file-open{color:var(--sp-accent);font:600 13px system-ui;text-align:center}
+ .sp-file-type{background:#55c6ae19;border-radius:8px;padding:6px}
+ body .sp-rooms button[data-i="3"]{position:relative}
+ body .sp-rooms button[data-i="3"]>.sp-drive-bubble:not([hidden]){
+  all:unset;display:block;position:absolute;top:9%;left:50%;transform:translateX(-50%);z-index:3;
+  width:max-content;max-width:82%;box-sizing:border-box;padding:10px 14px;white-space:normal;
+  font:600 14px/1.4 system-ui;text-align:center;color:#103731;background:#defdf5f5;
+  border:1px solid white;border-radius:16px;box-shadow:0 6px 18px #0004
+ }
+ .sp-drive-bubble::after{content:'';position:absolute;left:50%;top:100%;border:8px solid transparent;border-top-color:#defdf5}
+ body .sp-rooms .sp-drive-bubble[hidden]{display:none!important}
+ @media(max-width:600px){
+  body main dialog.sp-page #panel .sp-file-link{grid-template-columns:56px minmax(0,1fr) auto;gap:5px 8px}
+  .sp-file-date{grid-area:2/2}
+  .sp-file-open{grid-area:1/3/3/4}
+  body .sp-rooms button[data-i="3"]>.sp-drive-bubble:not([hidden]){font-size:11px;padding:6px;max-width:96%}
+ }
  body main dialog.sp-page #panel>p{white-space:pre-line}
  @media(min-width:769px){
-  body main dialog.sp-page[open]{position:fixed;left:var(--page-x);top:var(--page-y);width:var(--page-w);height:var(--page-h);z-index:1}
+  body main dialog.sp-page[open]{position:fixed;inset:12px 12px 12px var(--page-x);width:auto;height:auto;max-width:none;max-height:none;margin:0;z-index:1}
  }
  @media(max-width:768px){
   body main dialog.sp-page[open]{height:calc(100dvh - 90px);flex:auto}
@@ -2189,19 +2378,14 @@ function installWorkspace(rooms,footer,toggle,createButton){
   fitPage()
  }
  function fitPage(){
-  const rect=rooms.getBoundingClientRect()
-  const width=Math.min(1400,rect.width)
-  const top=Math.max(8,Math.min(rect.top,officeTime.closest('header')?.getBoundingClientRect().top??rect.top))
-  const bottom=innerHeight-16
+  const {left,width}=workspaceBounds()
   const shell=q.closest('.sp-composer')
-  shell?.style.setProperty('--prompt-center',rect.left+rect.width/2+'px')
+  shell?.style.setProperty('--prompt-center',left+width/2+'px')
   shell?.style.setProperty('--prompt-width',Math.max(0,width-48)+'px')
-  dlg.style.setProperty('--page-x',rect.left+(rect.width-width)/2+'px')
-  dlg.style.setProperty('--page-y',top+'px')
-  dlg.style.setProperty('--page-w',width+'px')
-  dlg.style.setProperty('--page-h',Math.max(0,bottom-top)+'px')
+  dlg.style.setProperty('--page-x',left+'px')
  }
  const size=new ResizeObserver(fitPage)
+ size.observe(side)
  size.observe(rooms)
  size.observe(q)
  window.addEventListener('resize',fitPage)
