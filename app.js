@@ -1500,7 +1500,7 @@ async function openMusic(){
  const controller=new AbortController()
  dlg.addEventListener('sp-leave',()=>controller.abort(),{once:true})
  try{
-  const {mountSongs}=await import('./music.mjs?v=8ed0664')
+  const {mountSongs}=await import('./music.mjs?v=6a1721f')
   if(!controller.signal.aborted)await mountSongs(host,dlg.querySelector('.sp-dialog-bar'),controller.signal,{db,record,seal,openRecord,service:musicService()})
  }catch{host.textContent='작곡 메모를 열지 못했습니다. 이 브라우저의 저장소와 연결 상태를 확인하세요.'}
 }

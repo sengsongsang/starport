@@ -626,20 +626,33 @@ body main dialog.sp-page .song-add,
 body main dialog.sp-page #panel .songbook button[name=save]{
  background:linear-gradient(125deg,#8dfce1,#2be4b3);color:#052d27;min-width:88px
 }
-.songbook{--line:#93bfb932;--cols:minmax(0,1.15fr) 126px 80px minmax(0,2fr);font:14px/1.6 system-ui;color:inherit}
+.songbook{--line:#93bfb932;--cols:max(66px,calc((100% - 234px) * .18254)) 126px 80px minmax(0,1fr) minmax(136px,22%);font:14px/1.6 system-ui;color:inherit}
 .songbook *{box-sizing:border-box}
 .songbook [hidden]{display:none!important}
 .songbook small{display:block;opacity:.72;margin-top:18px}
-.songbook .song-head,body main dialog.sp-page #panel .songbook button.song-row{
+.songbook .song-head,.songbook .song-row{
  display:grid;grid-template-columns:var(--cols);gap:14px;align-items:center;
- text-align:left;width:100%;padding:17px 20px
+ text-align:center;width:100%;padding:11px 20px
 }
-.songbook .song-head{font-size:13px;opacity:.72}
-body main dialog.sp-page #panel .songbook button.song-row{
- margin-bottom:6px;background:linear-gradient(110deg,#9ae9d916,#a9d6de06);
+.songbook .song-head{font-size:13px;opacity:.72;border:1px solid transparent}
+.songbook .song-row{
+ cursor:pointer;font:500 14px system-ui;margin-bottom:6px;background:linear-gradient(110deg,#9ae9d916,#a9d6de06);
  border:1px solid var(--line);border-radius:14px
 }
 body main dialog.sp-page #panel .songbook .song-row:hover{background:#4fdab31f;border-color:#61e4c677}
+body main dialog.sp-page #panel .songbook button.song-title{
+ display:block;width:100%;padding:6px 0;background:none;border:none;text-align:center;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600
+}
+.song-inline{display:flex;align-items:center;gap:9px;cursor:default}
+body main dialog.sp-page #panel .songbook button.song-play{
+ border-radius:50%;color:var(--sp-accent);background:#47e7bd18;padding:0;flex:0 0 34px;height:34px
+}
+body #panel .songbook .song-inline input[type=range]{
+ appearance:auto;min-width:0;flex:1;margin:0;height:24px;cursor:pointer;
+ accent-color:var(--sp-accent);padding:0;border:none;background:transparent
+}
+.song-silent{opacity:.55}
 .song-row>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .song-score{font-size:18px;letter-spacing:1px;color:var(--sp-accent)}
 .song-summary{font-weight:400;opacity:.78}
@@ -699,13 +712,30 @@ body main dialog.sp-page #panel .songbook [name=remove]{color:#ff9797}
 body.sp-light main dialog.sp-page #panel .songbook [name=remove]{color:#a31c31}
 .songbook [name=save]{margin-left:auto!important}
 @media(max-width:768px){
- .songbook{--cols:minmax(0,1fr) 64px 35px minmax(0,1fr)}
- .songbook .song-head,body main dialog.sp-page #panel .songbook button.song-row{padding:13px 6px;gap:5px;font-size:12px}
+ .songbook{--cols:minmax(0,.65fr) 62px 32px minmax(0,1fr) minmax(64px,.94fr)}
+ .song-inline{gap:3px}
+ body main dialog.sp-page #panel .songbook button.song-play{flex-basis:28px;height:28px;font-size:12px}
+ body main dialog.sp-page #panel .songbook button.song-title{font-size:12px}
+ .songbook .song-head,.songbook .song-row{padding:13px 6px;gap:5px;font-size:12px}
  .song-score{font-size:12px;letter-spacing:0}
  .songbook .song-editor{padding-bottom:12px}
 }
 .song-sync{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
 .songbook .song-sync small{margin:0 auto 0 0}
 .songbook .song-sync-message,.songbook .song-choices{font-size:13px;color:var(--sp-accent);overflow-wrap:anywhere}
-.songbook .song-choices select{display:block;width:100%;max-width:100%;padding:8px;margin-top:8px}
+.songbook .song-choices select{display:block;text-overflow:ellipsis;width:100%;max-width:100%;padding:8px;margin-top:8px}
 body main dialog.sp-page #panel .songbook button.song-migrate{color:var(--sp-accent);border-color:currentColor}
+
+@media(min-width:769px) and (max-width:1050px){
+ .songbook{--cols:minmax(0,.65fr) 92px 48px minmax(0,1.2fr) minmax(105px,1fr)}
+ .songbook .song-head,.songbook .song-row{padding-inline:10px;gap:7px}
+ .songbook .song-score{font-size:15px}
+}
+.songbook .song-play::before{
+ content:"";display:block;width:12px;height:13px;background:currentColor;
+ clip-path:polygon(14% 0,100% 50%,14% 100%)
+}
+.songbook .song-play[data-state=playing]::before{
+ clip-path:polygon(8% 0,37% 0,37% 100%,63% 100%,63% 0,92% 0,92% 100%,8% 100%)
+}
+.songbook .song-play[data-state=loading]::before{clip-path:circle(32%);opacity:.55}
