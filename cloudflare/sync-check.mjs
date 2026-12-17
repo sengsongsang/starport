@@ -70,13 +70,13 @@ console.log('STARPORT Worker access and device session checks passed.')
 env.DB.batch=statements=>statements.map(statement=>({meta:statement.run()}))
 const originalFetch=globalThis.fetch
 const links=async()=>Object.fromEntries((await (await call({action:'status'},env.ACCESS_SECRET)).json()).map(x=>[x.slot,x.email]))
-let approved,scope
+let approved,scope,sent
 async function authorize(slot,email,chosen=email){
  const connection=await call({action:'connect',slot,email},env.ACCESS_SECRET)
  const params=new URL((await connection.json()).url).searchParams
  assert.equal(params.get('login_hint'),email)
  scope=params.get('scope')
- assert.equal(scope.split(' ').length,3)
+ assert.equal(scope.split(' ').length,slot==='calendar'?4:3)
  approved=chosen
  const callback=new URL(env.GOOGLE_REDIRECT_URI)
  callback.search=new URLSearchParams({code:'fake',state:params.get('state')})
@@ -89,6 +89,7 @@ try{
    return Response.json({access_token:refresh||'test',refresh_token:approved,scope})
   }
   if(url==='https://openidconnect.googleapis.com/v1/userinfo')return Response.json({email_verified:true,email:approved})
+  sent={url,options}
   return Response.json({source:options.headers.Authorization})
  }
  const primary='primary@example.test',drive='files@example.test',calendar='dates@example.test'
@@ -104,6 +105,20 @@ try{
  assert.equal((await authorize('drive',drive)).status,200)
  assert.equal((await authorize('calendar',calendar)).status,200)
  assert.deepEqual(await links(),{gmail:primary,drive,calendar})
+ const task={action:'createTask',service:4,email:calendar,data:{title:'Test',due:'2027-01-01T00:00:00.000Z',attendees:['ignored']}}
+ const post=body=>call(body,env.ACCESS_SECRET).then(r=>r.status)
+ assert.equal(await post({...task,service:2}),400)
+ assert.equal(await post({...task,email:drive}),409)
+ assert.equal(await post({...task,target:'https://example.com'}),400)
+ assert.equal(await post(task),200)
+ assert.equal(sent.options.method,'POST')
+ assert.equal(sent.url,'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks')
+ assert.deepEqual(JSON.parse(sent.options.body),{title:'Test',due:task.data.due})
+ const event={...task,action:'createEvent',data:{title:'Test',start:task.data.due,end:'2027-01-01T01:00:00.000Z',zone:'Asia/Seoul',weekly:true}}
+ assert.equal(await post(event),200)
+ assert.deepEqual(JSON.parse(sent.options.body).recurrence,['RRULE:FREQ=WEEKLY'])
+ assert.equal(await post({...event,data:{...event.data,end:event.data.start}}),400)
+
  const targets=['gmail.googleapis.com/gmail/v1/users/me/labels/INBOX','www.googleapis.com/drive/v3/about','www.googleapis.com/calendar/v3/calendars/primary/events']
  for(const [i,target] of targets.entries()){
   const response=await call({action:'read',service:i+2,target:'https://'+target},env.ACCESS_SECRET)

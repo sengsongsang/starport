@@ -2,7 +2,7 @@ const site = 'https://sengsongsang.github.io'
 const scopes = {
   gmail: ['gmail.readonly'],
   drive: ['drive.metadata.readonly'],
-  calendar: ['calendar.events.readonly']
+  calendar: ['calendar.events','tasks']
 }
 function randomBytes(size) {
   return crypto.getRandomValues(new Uint8Array(size))
@@ -55,11 +55,30 @@ function parkCurrent(db,slot,required=null){
     WHERE slot=? AND (? IS NULL OR EXISTS(SELECT 1 FROM google_links WHERE slot=?))`)
     .bind(slot,required,required)
 }
+const taskURL='https://tasks.googleapis.com/tasks/v1/lists/@default/tasks'
+const eventURL='https://www.googleapis.com/calendar/v3/calendars/primary/events'
+function creation(action,data) {
+  if(typeof data?.title!=='string'||!data.title.trim()||data.title.length>500)return
+  const title=data.title.trim()
+  const valid=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v
+  if(action==='createTask'){
+    if(!valid(data.due)||!data.due.endsWith('T00:00:00.000Z'))return
+    return {title,due:data.due}
+  }
+  if(!valid(data.start)||!valid(data.end)||data.end<=data.start||typeof data.weekly!=='boolean')return
+  try { new Intl.DateTimeFormat('en',{timeZone:data.zone}) } catch { return }
+  if(typeof data.zone!=='string'||!data.zone)return
+  return {summary:title,start:{dateTime:data.start,timeZone:data.zone},end:{dateTime:data.end,timeZone:data.zone},
+    ...(data.weekly?{recurrence:['RRULE:FREQ=WEEKLY']}:{})}
+}
 function permitted(service, raw) {
-  const url = new URL(raw)
+  if(typeof raw!=='string')return false
+  let url
+  try { url=new URL(raw) } catch { return false }
   if (url.username || url.password || url.protocol !== 'https:' || url.port) return false
   if (service === 2) return url.hostname === 'gmail.googleapis.com' &&
     /^\/gmail\/v1\/users\/me\/(labels\/INBOX|messages(\/[a-zA-Z0-9_-]+)?)$/.test(url.pathname)
+  if(service===4&&url.origin+url.pathname===taskURL)return true
   if (url.hostname !== 'www.googleapis.com') return false
   if (service === 3) return ['/drive/v3/about', '/drive/v3/files'].includes(url.pathname)
   return service === 4 && url.pathname === '/calendar/v3/calendars/primary/events'
@@ -151,7 +170,7 @@ export default {
         if (!Object.hasOwn(scopes,slot)) return reply({error:'다시 연결해 주세요.'},400)
         if (!account.ok || profile.email_verified !== true || !expected || profile.email?.toLowerCase() !== expected.toLowerCase()) return reply({error:'설정된 Google 계정을 선택해 주세요.'}, 403)
         const granted = new Set((result.scope || '').split(' '))
-        if (!scopes[slot].every(scope => granted.has('https://www.googleapis.com/auth/'+scope))) return reply({error:'필요한 읽기 권한을 승인해 주세요.'}, 403)
+        if (!scopes[slot].every(scope => granted.has('https://www.googleapis.com/auth/'+scope))) return reply({error:'필요한 Google 권한을 승인해 주세요.'}, 403)
         const sealed = await seal(env, result.refresh_token, slot)
         await env.DB.batch([
           ...await splitMail(env,slot),
@@ -169,7 +188,7 @@ export default {
       const passwordMatch = credential === env.ACCESS_SECRET
       const device = passwordMatch ? null : await deviceSession(env,credential)
       if (!passwordMatch && !device) return reply({},403)
-      const {action, slot, email, includeSaved, service, target, id, expires, opening, login} = await request.json()
+      const {action, slot, email, includeSaved, service, target, data, id, expires, opening, login} = await request.json()
       if (action === 'security') return reply(await overview(env.DB,device))
       if (action === 'revokeDevice') {
         if (!passwordMatch) return reply({},403)
@@ -237,7 +256,11 @@ export default {
         ])
         return reply({})
       }
-      if (action !== 'read' || ![2,3,4].includes(service) || !permitted(service,target)) return reply({},400)
+      const creating=action==='createEvent'||action==='createTask'
+      const payload=creating&&creation(action,data)
+      if(creating){
+        if(service!==4||!payload||typeof email!=='string'||!email||target!==undefined)return reply({},400)
+      }else if(action!=='read'||![2,3,4].includes(service)||!permitted(service,target))return reply({},400)
       const slotName = ['gmail','drive','calendar'][service-2]
       const row = await env.DB.prepare('SELECT slot,email,sealed FROM google_links WHERE slot IN (?,?) ORDER BY slot=? DESC LIMIT 1')
         .bind(slotName,service===4 ? slotName : 'mail',slotName).first()
@@ -254,7 +277,15 @@ export default {
         return reply({},401)
       }
       stage = 'google_api'
-      const response = await fetch(target,{redirect:'error',headers:{Authorization:'Bearer '+access.access_token}})
+      const options={redirect:'error',headers:{Authorization:'Bearer '+access.access_token}}
+      if(creating){
+        options.method='POST'
+        options.headers['Content-Type']='application/json'
+        options.body=JSON.stringify(payload)
+      }
+      const destination=creating?(action==='createTask'?taskURL:eventURL):target
+      const response=await fetch(destination,options)
+      if(creating&&response.ok)return reply({ok:true})
       if (!response.ok) console.error("Google API status", service, response.status)
       return new Response(response.body,{headers,status:response.status})
     } catch (error) {
