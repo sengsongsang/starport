@@ -1655,9 +1655,22 @@ function installWorkspace(rooms,footer,toggle,createButton){
  const title=document.createElement('h2')
  title.textContent='설정'
  title.append(close)
- picker.append(title,studio,toggle,hub,connections)
+ const motionKey='starport-page-motion'
+ let animatePages=true
+ try{animatePages=localStorage.getItem(motionKey)!=='0'}catch{}
+ const motionSwitch=createButton('화면 전환 애니메이션',()=>{
+  animatePages=!animatePages
+  motionSwitch.setAttribute('aria-checked',String(animatePages))
+  try{localStorage.setItem(motionKey,animatePages?'1':'0')}catch{}
+ })
+ motionSwitch.className='sp-switch'
+ motionSwitch.setAttribute('role','switch')
+ motionSwitch.setAttribute('aria-checked',String(animatePages))
+ motionSwitch.append(toggle.querySelector('.sp-switch-mark').cloneNode(true))
+ picker.append(title,studio,toggle,motionSwitch,hub,connections)
  document.body.append(picker)
  picker.addEventListener('click',event=>{
+  if(motionSwitch.contains(event.target))return
   if(event.target===picker||event.target.closest('button'))picker.close()
  },true)
  const settings=createButton('⚙　설정',()=>{
@@ -1782,7 +1795,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
    side.classList.remove('open')
    if(link.id==='people')await ready
    if(id!==revision)return
-   if(!document.startViewTransition||matchMedia('(prefers-reduced-motion:reduce)').matches)return render()
+   if(!animatePages||!document.startViewTransition||matchMedia('(prefers-reduced-motion:reduce)').matches)return render()
    document.documentElement.classList.add('sp-changing')
    mark('prev')
    transition=document.startViewTransition(async()=>{
