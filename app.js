@@ -1242,14 +1242,9 @@ function installWorkDashboard(){
  officeBar?.classList.add('sp-office-bar')
  const desktop=matchMedia('(min-width:769px)')
  function fitDashboard(){
-  if(!modeActive)return
-  // Anchor to the visible menu, not the empty office header or its grid row.
+  if(!modeActive||!desktop.matches)return
   const menu=$('#menu').getBoundingClientRect()
   const top=Math.max(16,menu.height?menu.bottom+6:0)
-  if(!desktop.matches){
-   dashboard.style.setProperty('--mobile-top',top+'px')
-   return
-  }
   const room=roomsSection.getBoundingClientRect()
   const composer=q.closest('.sp-composer')||q
   const bottom=Math.min(room.bottom,composer.getBoundingClientRect().top-10)
@@ -1911,8 +1906,21 @@ function installWorkspace(rooms,footer,toggle,createButton){
  body.sp-light .sp-clock :is(small,svg){color:#98ffe3}
  @media(max-width:768px){
   body.sp-on::after{display:none}
+  /* Keep the mobile home out of the office's vertically centered layout. */
+  body.sp-on:not(:has(dialog.sp-page[open])) main:has(.sp-dashboard){
+   position:fixed;inset:0;display:block;width:auto;height:auto;min-height:0;max-height:none;
+   margin:0;padding:0;transform:none;translate:none;overflow:hidden;box-sizing:border-box
+  }
+  body.sp-on:not(:has(dialog.sp-page[open])) .sp-office-bar{
+   height:0;min-height:0;margin:0;padding:0;overflow:visible;transform:none;backdrop-filter:none
+  }
+  body.sp-on:not(:has(dialog.sp-page[open])) #menu{
+   position:fixed;inset:calc(env(safe-area-inset-top) + 4px) auto auto 10px;
+   width:44px;height:44px;display:grid;place-items:center;box-sizing:border-box;
+   padding:0;margin:0;transform:none;z-index:2
+  }
   body.sp-on .sp-dashboard{
-   position:fixed;inset:max(env(safe-area-inset-top),var(--mobile-top,56px)) 12px 0;
+   position:fixed;inset:calc(env(safe-area-inset-top) + 54px) 12px 0;
    width:auto;height:auto;margin:0 auto;max-width:590px;box-sizing:border-box;
    padding:0 4px calc(88px + env(safe-area-inset-bottom));overflow-y:auto;scrollbar-width:thin
   }
