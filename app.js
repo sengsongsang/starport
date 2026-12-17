@@ -1494,7 +1494,7 @@ function musicService(){
  }
 }
 async function openMusic(){
- show('작곡',true)
+ show('작곡 · 메모',true)
  const host=feedNode('div','','songbook')
  panel.append(host)
  const controller=new AbortController()
@@ -1646,7 +1646,7 @@ function installSidebarDesign() {
   shell.classList.add('sp-composer')
   installCommands(shell)
  }
- const buttons=[...side.querySelectorAll('button:not([aria-haspopup])')]
+ const buttons=[...side.querySelectorAll('button:not([aria-haspopup]):not(#sp-music-toggle)')]
  function highlight(selected) {
   for(const button of buttons) {
    button.classList.toggle('sidebar-selected',button===selected)
@@ -1870,15 +1870,29 @@ function installWorkDashboard(){
   }
   container.append(actions,input,message)
  }
- for(const [icon,name] of [['♫','작곡'],['↗','금융']]){
-  const button=createButton(icon+'　'+name,()=>{
-   if(name==='금융')return openFinance()
-   return openMusic()
-  })
-  button.className='sp-route'
-  if(name==='금융')button.id='sp-finance-link'
-  $('#archive').before(button)
- }
+ const musicMenu=feedNode('div','','sp-music-menu')
+ musicMenu.id='sp-music-menu'
+ musicMenu.inert=true
+ const musicToggle=createButton('♫　작곡',()=>{
+  const open=musicMenu.inert
+  musicToggle.setAttribute('aria-expanded',String(open))
+  musicMenu.inert=!open
+ })
+ musicToggle.id='sp-music-toggle'
+ musicToggle.setAttribute('aria-controls',musicMenu.id)
+ musicToggle.setAttribute('aria-expanded','false')
+ const musicItems=feedNode('div','','sp-music-items')
+ const notes=createButton('메모',openMusic)
+ notes.className='sp-route'
+ const chorder=createButton('CHORDER',()=>{})
+ chorder.disabled=true
+ chorder.title='준비 중'
+ musicItems.append(notes,chorder)
+ musicMenu.append(musicItems)
+ const finance=createButton('↗　금융',()=>openFinance())
+ finance.id='sp-finance-link'
+ finance.className='sp-route'
+ $('#archive').before(musicToggle,musicMenu,finance)
  const quick=document.createElement('div')
  quick.className='sp-quick'
  quick.innerHTML='<b>바로가기</b>'
@@ -2164,8 +2178,10 @@ function installWorkspace(rooms,footer,toggle,createButton){
  const motionKey='starport-page-motion'
  let animatePages=true
  try{animatePages=localStorage.getItem(motionKey)!=='0'}catch{}
+ side.classList.toggle('sp-menu-motion',animatePages)
  const motionSwitch=createButton('화면 전환 애니메이션',()=>{
   animatePages=!animatePages
+  side.classList.toggle('sp-menu-motion',animatePages)
   motionSwitch.setAttribute('aria-checked',String(animatePages))
   try{localStorage.setItem(motionKey,animatePages?'1':'0')}catch{}
  })
