@@ -134,16 +134,26 @@ rooms.forEach(([name,id],position)=>{
 select(0)
 btn('#menu',()=>side.classList.add('open'))
 $('main').addEventListener('click',e=>{if(!e.target.closest('#menu'))side.classList.remove('open')})
-btn('#home',()=>{side.classList.remove('open');scrollTo(0,0)})
 btn('#example',()=>{q.value=services[current][4];resizeQuery();focusCommand()})
 btn('#launch',()=>window.open(services[current][3],'_blank','noopener,noreferrer'))
-function show(title){
+function show(title,page=false){
+ if(dlg.open&&dlg.classList.contains('sp-page')){
+  dlg.dispatchEvent(new Event('sp-leave'))
+  if(!page)dlg.close()
+ }
+ dlg.classList.toggle('sp-page',page)
+ if(page)dlg.setAttribute('role','region')
+ else {dlg.removeAttribute('role');dlg.removeAttribute('aria-label')}
  side.classList.remove('open')
  dlg.classList.remove('sp-finance')
  dlg.style.removeProperty('translate')
  dlg.querySelector('h2').textContent=title
  panel.replaceChildren()
- dlg.showModal()
+ if(page){
+  dlg.setAttribute('aria-label',title)
+  dlg.setAttribute('open','')
+  panel.scrollTop=0
+ }else dlg.showModal()
  dlg.scrollTop=0
 }
 function setupDialogs(){
@@ -258,7 +268,7 @@ function installPopupDrag(popup,handle){
   popup.style.removeProperty('translate')
  }
  handle.addEventListener('pointerdown',event=>{
-  if(!desktop.matches||!event.isPrimary||event.button!==0||
+  if(popup.classList.contains('sp-page')||!desktop.matches||!event.isPrimary||event.button!==0||
      event.composedPath().some(el=>el.matches?.('button,input,a,textarea,select,label,summary,[role=button],[contenteditable]')))return
   const bounds=popup.getBoundingClientRect()
   if(event.clientX<bounds.left||event.clientX>bounds.right||event.clientY<bounds.top||event.clientY>bounds.bottom)return
@@ -288,9 +298,16 @@ function installPopupDrag(popup,handle){
 }
 
 setupDialogs()
-btn('#closeBtn',()=>dlg.close())
+dlg.addEventListener('close',()=>{
+ if(!dlg.open&&dlg.classList.contains('sp-page')){
+  dlg.dispatchEvent(new Event('sp-leave'))
+  panel.replaceChildren()
+  dlg.classList.remove('sp-page')
+ }
+})
+btn('#closeBtn',()=>dlg.classList.contains('sp-page')?$('#home').click():dlg.close())
 btn('#target',()=>{show('서비스 선택');services.forEach(([name],i)=>{let el=document.createElement('button');el.textContent=name;el.onclick=()=>{select(i);dlg.close()};panel.append(el)})})
-btn('#historyBtn',()=>{show('피드 · 현재 탭');let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
+btn('#historyBtn',()=>{show('피드 · 현재 탭',true);let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
 btn('#settings',()=>{
 show('연결 설정')
 panel.innerHTML='<p>이 기기 기억하기를 선택하면 마지막 사용일부터 30일 동안 동기화 로그인이 유지됩니다. AI는 첫 응답 성공 후 초록색으로 표시됩니다. Google은 선택한 서비스의 읽기 권한만 요청합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
@@ -421,7 +438,7 @@ function fill(ids){for(const id of ids)$('#'+id).value=prefs[id]||''}
 function values(ids){return Object.fromEntries(ids.map(id=>[id,$('#'+id).value]))}
 const options=services.map(([n],i)=>'<option value="'+i+'">'+n+'</option>').join('')
 btn('#people',async()=>{
- await ready;show('인사관리')
+ await ready;show('인사관리',true)
  panel.innerHTML='<div class="row"><label>이름<input id="person"></label><label>직함 · 역할<input id="role"></label></div><label>인적사항<textarea id="bio" placeholder="소속, 연락처, 담당 업무 등"></textarea></label><label>공통 지침<textarea id="common" placeholder="예: 한국어로 간결하게 작성"></textarea></label><label>서비스별 지침<select id="which">'+options+'</select></label>'+services.map(([n],i)=>'<textarea id="rule'+i+'" aria-label="'+n+' 지침" placeholder="'+n+' 지침"></textarea>').join('')+'<p>인적사항은 자동 전송하지 않습니다. AI 전송 시 공통 지침과 해당 AI 지침이 포함됩니다. Google 지침은 참고용입니다.</p>'+hint+'<button class="go" id="savePeople">전체 저장</button><p role="status" id="note"></p>'
  const ids=['person','role','bio','common','rule0','rule1','rule2','rule3']
  fill(ids)
@@ -664,7 +681,7 @@ async function mailPanel(only=false){
  btn('#compose',()=>{const f=values(fields);window.open('https://mail.google.com/mail/?view=cm&fs=1&'+new URLSearchParams({...(mailAccount?{authuser:mailAccount}:{}),su:f.prefix,body:[f.bodyText,f.signature].filter(Boolean).join('\n\n')}),'_blank','noopener,noreferrer')})
 }
 btn('#calendar',()=>{
- show('캘린더')
+ show('캘린더',true)
  const now=new Date(),month=new Date(now.getFullYear(),now.getMonth(),1)
  panel.innerHTML='<div class="row"><button id="prev">‹ 이전</button><output id="month"></output><button id="next">다음 ›</button></div><div class="days"></div><button id="today">오늘</button>'+calButtons+'<p>기본 캘린더 · 기기 시간 기준</p><div id="events"></div>'
  setupCalendar()
@@ -689,7 +706,7 @@ async function getFile(id){
  return new File([raw.slice(idx+1)],meta.name,{type:meta.type})
 }
 btn('#archive',async()=>{
- show('아카이브')
+ show('아카이브',true)
  panel.innerHTML='<p>PDF, Excel, JPG, PNG 파일을 보관합니다. 생성 파일 자동 저장은 파일 생성 기능과 함께 연결할 예정입니다.</p><label>파일 추가<input id="upload" type="file" multiple accept=".pdf,.xls,.xlsx,.jpg,.jpeg,.png"></label><p id="note" role="status"></p><div id="files"></div>'+hint
  const list=$('#files')
  async function refresh(){
@@ -795,12 +812,12 @@ function focusCommand(){
 }
 
 async function openSecurity(){
- show('보안 센터')
+ show('보안 센터',true)
  const host=document.createElement('div')
  panel.append(host)
- dlg.addEventListener('close',()=>host.remove(),{once:true})
+ dlg.addEventListener('sp-leave',()=>host.remove(),{once:true})
  try{
-  const {securityCenter}=await import('./security.mjs?v=2')
+  const {securityCenter}=await import('./security.mjs?v=3')
   if(!host.isConnected)return
   securityCenter(host,async(payload,password)=>{
    if(syncOrigin!==officialSyncOrigin||!syncSecret)throw Object.assign(new Error(),{status:403})
@@ -810,15 +827,15 @@ async function openSecurity(){
     headers:{Authorization:'Bearer '+password,'Content-Type':'application/json'},body:JSON.stringify(payload)})
    if(!response.ok)throw Object.assign(new Error(),{status:response.status})
    return response.json()
-  },()=>$('#settings').click(),async()=>{await forgetDevice();if(host.isConnected)dlg.close()})
+  },()=>$('#settings').click(),async()=>{await forgetDevice();if(host.isConnected)$('#home').click()})
  }catch{host.textContent='보안 센터를 불러올 수 없습니다.'}
 }
 function openFinance(direct=false){
- show('가계부')
+ show('가계부',!direct)
  dlg.classList.add('sp-finance')
  const container=document.createElement('div')
  panel.append(container)
- dlg.addEventListener('close',()=>{if(!dlg.open)container.remove()},{once:true})
+ if(direct)dlg.addEventListener('close',()=>container.remove(),{once:true})
  async function ledger(){
   if(container.childElementCount)return
   const mount=document.createElement('div')
@@ -964,7 +981,7 @@ function installSidebarDesign() {
   shell.classList.add('sp-composer')
   installMobileCommands(shell)
  }
- const buttons=[...side.querySelectorAll('button:not(.sp-switch):not(.sp-studio-menu)')]
+ const buttons=[...side.querySelectorAll('button:not([aria-haspopup])')]
  function highlight(selected) {
   for(const button of buttons) {
    button.classList.toggle('sidebar-selected',button===selected)
@@ -1215,12 +1232,14 @@ function installWorkDashboard(){
   const button=createButton(icon+'　'+name,()=>{
    if(name==='보안 센터')return openSecurity()
    if(name==='금융')return openFinance()
-   show(name)
+   show(name,true)
    panel.textContent='이 메뉴의 기능은 아직 연결되지 않았어요.'
   })
+  button.className='sp-route'
   $('#archive').before(button)
  }
  const studio=installStudio(heading,grid,footer,createButton,mountWallpaper)
+ installWorkspace(roomsSection,footer,toggle,createButton)
  try{setMode(localStorage.getItem('starport-dashboard-mode')==='1')}catch{setMode(false)}
  record('get',wallpaperKey).then(file=>{if(file instanceof Blob&&!wallpaperUrl)paintWallpaper(file)}).catch(()=>{})
 }
@@ -1622,5 +1641,158 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
   find('article').classList.toggle('office',!active)
   find('#wallpaper').open=true
   document.body.classList.toggle('sp-on',active)
+ }
+}
+function installWorkspace(rooms,footer,toggle,createButton){
+ const home=$('#home')
+ const hub=$('#googleHub'),connections=$('#settings')
+ const studio=footer.querySelector('.sp-studio-menu')
+ const picker=document.createElement('dialog')
+ picker.className='sp-picker'
+ picker.setAttribute('aria-label','설정')
+ const close=createButton('×',()=>picker.close())
+ close.setAttribute('aria-label','닫기')
+ const title=document.createElement('h2')
+ title.textContent='설정'
+ title.append(close)
+ picker.append(title,studio,toggle,hub,connections)
+ document.body.append(picker)
+ picker.addEventListener('click',event=>{
+  if(event.target===picker||event.target.closest('button'))picker.close()
+ },true)
+ const settings=createButton('⚙　설정',()=>{
+  side.classList.remove('open')
+  picker.showModal()
+ })
+ settings.setAttribute('aria-haspopup','dialog')
+ footer.prepend(settings)
+ const lock=[...side.querySelectorAll('button,a')].find(el=>/잠그기|^잠금$/.test(el.textContent.trim()))
+ if(lock){
+  lock.textContent='Lock'
+  lock.setAttribute('aria-label','Lock')
+ }
+ home.textContent='홈'
+ if(footer.contains(home))side.querySelector('nav').prepend(home)
+ const labels=document.createTreeWalker(side,NodeFilter.SHOW_TEXT)
+ while(labels.nextNode())labels.currentNode.data=labels.currentNode.data.replace(/오피스\s*홈/g,'')
+ document.querySelectorAll('.sp-office-label').forEach(el=>el.remove())
+ rooms.classList.add('sp-rooms')
+ rooms.before(dlg)
+ const style=document.createElement('style')
+ style.textContent=`
+ body dialog.sp-picker[open]{width:min(370px,92vw);padding:20px;gap:8px;cursor:auto;overflow:auto}
+ .sp-picker::backdrop{background:#020c1080;backdrop-filter:blur(5px)}
+ body dialog.sp-picker h2{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;cursor:auto}
+ body dialog.sp-picker button{display:flex;align-items:center;gap:10px;width:100%;padding:13px;border:1px solid #c6f9ed20;border-radius:12px;color:#edf8f6;background:#ffffff08;font:500 15px system-ui;cursor:pointer}
+ body dialog.sp-picker button:hover{background:#68fbd419;color:#86fadb}
+ body dialog.sp-picker h2 button{width:32px;height:32px;justify-content:center;background:none;border:0;font-size:21px}
+ .sp-picker .sp-switch-mark{margin-left:auto;background:#607070;border-radius:12px;padding:3px;width:30px;box-sizing:border-box;display:flex}
+ .sp-picker [aria-checked=true] .sp-switch-mark{background:#248c70}
+ body:has(dialog.sp-page[open]) :is(.sp-dashboard,.sp-rooms){visibility:hidden!important;pointer-events:none}
+ @media(max-width:768px){body:has(dialog.sp-page[open]) :is(.sp-dashboard,.sp-rooms){display:none!important}}
+ body main dialog.sp-page[open]{
+  position:relative;inset:auto;transform:none;margin:0 auto;padding:clamp(12px,2vw,30px);
+  flex:1 1 auto;width:100%;max-width:1400px;min-width:0;min-height:0;height:100%;max-height:100%;
+  background:linear-gradient(135deg,#243337e6,#10191dec);border:1px solid #c5f9ee22;
+  border-radius:18px;box-shadow:none;cursor:auto;backdrop-filter:blur(16px)
+ }
+ body main dialog.sp-page h2{cursor:auto;touch-action:auto;font:650 clamp(21px,2vw,30px) system-ui}
+ body main dialog.sp-page #closeBtn{display:none}
+ body main dialog.sp-page #panel{flex:1;max-height:none;overflow:auto;overflow-wrap:anywhere;scrollbar-gutter:stable}
+ body main dialog.sp-page #panel>*{min-width:0;max-width:100%;box-sizing:border-box}
+ body main dialog.sp-page #panel>p{white-space:pre-line}
+ @media(min-width:769px){
+  body main dialog.sp-page[open]{position:fixed;left:var(--page-x);top:var(--page-y);width:var(--page-w);height:var(--page-h);z-index:1}
+ }
+ @media(max-width:768px){
+  body main dialog.sp-page[open]{height:calc(100dvh - 90px);flex:auto}
+  body main dialog.sp-page #panel{padding-bottom:85px}
+  body main dialog.sp-page #closeBtn{display:grid}
+ }
+ `
+ document.head.append(style)
+ home.onclick=()=>{
+  side.classList.remove('open')
+  if(dlg.matches('.sp-page[open]')){
+   dlg.dispatchEvent(new Event('sp-leave'))
+   dlg.close()
+   dlg.classList.remove('sp-page')
+   panel.replaceChildren()
+  }
+  scrollTo(0,0)
+  fitPage()
+ }
+ function fitPage(){
+  const rect=rooms.getBoundingClientRect()
+  const width=Math.min(1400,rect.width)
+  const top=Math.max(8,Math.min(rect.top,officeTime.closest('header')?.getBoundingClientRect().top??rect.top))
+  const bottom=Math.min(innerHeight-8,rect.bottom,(q.closest('.sp-composer')||q).getBoundingClientRect().top-10)
+  dlg.style.setProperty('--page-x',rect.left+(rect.width-width)/2+'px')
+  dlg.style.setProperty('--page-y',top+'px')
+  dlg.style.setProperty('--page-w',width+'px')
+  dlg.style.setProperty('--page-h',Math.max(0,bottom-top)+'px')
+ }
+ const size=new ResizeObserver(fitPage)
+ size.observe(rooms)
+ size.observe(q)
+ window.addEventListener('resize',fitPage)
+ fitPage()
+ side.addEventListener('click',event=>{
+  if(event.target.closest('button[data-i]')&&dlg.matches('.sp-page[open]'))home.onclick()
+ },true)
+ const links=[home,$('#historyBtn'),$('#people'),$('#calendar'),...side.querySelectorAll('.sp-route'),$('#archive')]
+ // Snapshot individual cards so old content can fade without retaining duplicate inputs.
+ let transition,revision=0
+ const motion=document.createElement('style')
+ const rules=[]
+ for(let i=0;i<10;i++){
+  const delay=i?15+(i-1)*37.5:0
+  rules.push(`
+   ::view-transition-group(prev${i}),::view-transition-group(sp${i}){animation:none}
+   ::view-transition-old(prev${i}){animation:spLeave 104ms ease-in-out ${delay*.86}ms both;mix-blend-mode:normal}
+   ::view-transition-new(sp${i}){animation:spEnter 190ms cubic-bezier(.19,.65,.3,1) ${72.5+delay}ms both;mix-blend-mode:normal}
+  `)
+ }
+ motion.textContent=`
+ html.sp-changing{view-transition-name:none}
+ @keyframes spLeave{to{opacity:0;filter:blur(3px);transform:translateY(-5px)}}
+ @keyframes spEnter{from{opacity:0;filter:blur(4px);transform:translateY(10px) scale(.985)}}
+ `+rules.join('')
+ document.head.append(motion)
+ function mark(prefix){
+  const cards=dlg.matches('.sp-page[open]')?[dlg.querySelector('h2'),...panel.children]:
+   document.querySelectorAll('.sp-top,.sp-card-grid>.sp-card,.sp-rooms>button')
+  let i=0
+  for(const card of cards){
+   if(!card.getClientRects().length||getComputedStyle(card).visibility==='hidden')continue
+   card.style.viewTransitionName=prefix+i++
+   if(i===10)break
+  }
+ }
+ function clear(){
+  document.querySelectorAll('main [style*="view-transition-name"]').forEach(el=>el.style.removeProperty('view-transition-name'))
+  document.documentElement.classList.remove('sp-changing')
+ }
+ for(const link of links){
+  const render=link.onclick
+  link.onclick=async()=>{
+   const id=++revision
+   transition?.skipTransition()
+   clear()
+   side.classList.remove('open')
+   if(link.id==='people')await ready
+   if(id!==revision)return
+   if(!document.startViewTransition||matchMedia('(prefers-reduced-motion:reduce)').matches)return render()
+   document.documentElement.classList.add('sp-changing')
+   mark('prev')
+   transition=document.startViewTransition(async()=>{
+    if(id!==revision)return
+    clear()
+    document.documentElement.classList.add('sp-changing')
+    await render()
+    if(id===revision)mark('sp')
+   })
+   transition.finished.finally(()=>{if(id===revision)clear()})
+  }
  }
 }

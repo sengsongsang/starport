@@ -157,7 +157,7 @@ async function setupPasskey(container){
    const controller=new AbortController()
    const dialog=container.getRootNode().host.closest('dialog')
    const abort=()=>controller.abort()
-   dialog.addEventListener('close',abort,{once:true})
+   dialog.addEventListener('sp-leave',abort,{once:true})
    button.disabled=form.querySelector('button').disabled=true
    status.textContent='본인 인증을 진행해 주세요.'
    try{
@@ -167,7 +167,7 @@ async function setupPasskey(container){
     area.replaceChildren()
    }catch(e){status.textContent=e.name==='OperationError'?'PIN을 확인하고 다시 시도하세요.':pk.explain(e)}
    finally{
-    dialog.removeEventListener('close',abort)
+    dialog.removeEventListener('sp-leave',abort)
     form.querySelector('button').disabled=false
     refresh()
    }
