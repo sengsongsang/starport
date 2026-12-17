@@ -344,7 +344,93 @@ function installServicePicker(){
  })
  installPopupDrag(picker,picker.querySelector('h2'))
  document.body.append(picker)
- btn('#target',event=>{event.preventDefault();picker.showModal()})
+ const target=$('#target')
+ const desktop=matchMedia('(min-width:769px)')
+ const list=document.createElement('div')
+ list.id='sp-services'
+ list.hidden=true
+ list.setAttribute('role','menu')
+ list.setAttribute('aria-label','서비스 선택')
+ const style=document.createElement('style')
+ style.textContent=`
+ #sp-services{
+  position:fixed;z-index:110;box-sizing:border-box;width:208px;overflow:auto;padding:6px;
+  background:linear-gradient(130deg,#ecfffc13,transparent 55%),#102024dc;
+  backdrop-filter:blur(22px) saturate(145%);color:#eefcf9;
+  border:1px solid #c6fff636;border-radius:17px;
+  box-shadow:inset 0 1px #ffffff25,0 10px 32px #00131340;transform-origin:bottom left
+ }
+ #sp-services[hidden]{display:none!important}
+ body.sp-light #sp-services{background:#f6fffcf0;color:#193d38;border-color:#21463e26}
+ #sp-services button{
+  all:unset;box-sizing:border-box;display:flex;align-items:center;width:100%;height:40px;
+  padding:0 12px;border-radius:11px;font:550 14px system-ui;cursor:pointer
+ }
+ #sp-services button:is(:hover,:focus-visible){background:#8ec9c12b}
+ #sp-services button[aria-checked=true]{background:#3de8bd22;color:var(--sp-accent)}
+ #sp-services button[aria-checked=true]::after{content:'✓';margin-left:auto}
+ @media(prefers-reduced-motion:no-preference){
+  #sp-services:not([hidden]){animation:sp-rise .16s cubic-bezier(.2,.75,.28,1)}
+  @keyframes sp-rise{from{opacity:0;transform:translateY(6px) scaleY(.91);clip-path:inset(75% 0 0 round 16px)}to{opacity:1;transform:none;clip-path:inset(0 round 16px)}}
+ }
+ `
+ document.head.append(style)
+ document.body.append(list)
+ function dismiss(){
+  list.hidden=true
+  target.setAttribute('aria-expanded','false')
+ }
+ function position(){
+  const rect=target.getBoundingClientRect()
+  if(!rect.width||rect.top<24)return dismiss()
+  list.style.left=Math.max(8,Math.min(rect.left,innerWidth-list.offsetWidth-8))+'px'
+  list.style.bottom=innerHeight-rect.top+7+'px'
+  list.style.maxHeight=rect.top-15+'px'
+ }
+ const items=services.map(([name],i)=>{
+  const option=document.createElement('button')
+  option.type='button'
+  option.textContent=name
+  option.setAttribute('role','menuitemradio')
+  option.onclick=()=>{dismiss();select(i);q.focus({preventScroll:true})}
+  list.append(option)
+  return option
+ })
+ function syncPicker(){
+  dismiss()
+  target.setAttribute('aria-haspopup',desktop.matches?'menu':'dialog')
+  if(desktop.matches)target.setAttribute('aria-controls',list.id)
+  else target.removeAttribute('aria-controls')
+ }
+ syncPicker()
+ desktop.addEventListener('change',syncPicker)
+ target.onclick=event=>{
+  event.preventDefault()
+  if(!desktop.matches)return picker.showModal()
+  if(!list.hidden)return dismiss()
+  items.forEach((item,i)=>item.setAttribute('aria-checked',String(i===current)))
+  list.hidden=false
+  target.setAttribute('aria-expanded','true')
+  position()
+  items[current].focus({preventScroll:true})
+ }
+ list.onkeydown=event=>{
+  const i=items.indexOf(event.target)
+  const next={ArrowDown:(i+1)%items.length,ArrowUp:(i+items.length-1)%items.length,Home:0,End:items.length-1}
+  if(Object.hasOwn(next,event.key)){
+   event.preventDefault()
+   items[next[event.key]].focus()
+  }else if(event.key==='Escape'||event.key==='Tab'){
+   event.stopPropagation()
+   dismiss()
+   target.focus({preventScroll:true})
+  }
+ }
+ for(const type of ['pointerdown','focusin'])document.addEventListener(type,event=>{
+  if(!list.hidden&&!list.contains(event.target)&&!target.contains(event.target))dismiss()
+ },true)
+ window.addEventListener('resize',dismiss)
+ document.addEventListener('scroll',event=>{if(!list.hidden&&!list.contains(event.target))dismiss()},true)
 }
 installServicePicker()
 btn('#historyBtn',()=>{show('피드 · 현재 탭',true);let el=document.createElement('p');el.textContent=log.join('\n')||'아직 작업 기록이 없습니다.';panel.append(el)})
