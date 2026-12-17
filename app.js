@@ -44,7 +44,7 @@ const $=s=>document.querySelector(s),btn=(s,f)=>$(s).onclick=f, services=[
 ['MUSE','∞','#c7a1ff','https://muse.ai/','신곡 콘셉트를 세 가지 제안해 줘'],
 ['Gmail','✉','#ff998d','https://mail.google.com/','is:unread newer_than:7d'],
 ['Google Drive','△','#8fc6ff','https://drive.google.com/','회의록']]
-let current=0,log=[],tokens={},client='',endpoint='',password=''
+let current=0,log=[],tokens={},endpoint='',password=''
 const q=$('#query'),out=$('#result'),side=$('aside'),dlg=$('dialog'),panel=$('#panel')
 const seoulTime=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',timeStyle:'medium',hourCycle:'h23'})
 const officeTime=$('time')
@@ -182,6 +182,24 @@ function setupDialogs(){
   color-scheme:dark;color:#edf6f5;background:linear-gradient(145deg,#273235,#151c1f 55%,#12181b);
   border:1px solid #d6ede935;border-radius:22px;box-shadow:inset 0 1px #ffffff17,0 24px 80px #0009;
   max-height:92dvh;overflow:auto;box-sizing:border-box
+ }
+ body dialog #panel .sp-connections{display:grid;gap:12px;min-width:0;width:100%}
+ body dialog #panel .sp-connections>div{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(48px,.39fr) minmax(74px,.61fr);
+  align-items:center;gap:8px;padding:10px 0;border-top:1px solid #8fa7a738
+ }
+ body dialog #panel .sp-connections a{grid-column:1;font:650 15px system-ui;text-decoration:none}
+ body dialog #panel .sp-connections output{grid-column:2/-1;text-align:right;font:12px system-ui;overflow-wrap:anywhere}
+ body dialog #panel .sp-connections :is(input,button){
+  box-sizing:border-box;min-width:0;width:100%;height:44px;padding:0 4px;margin:0;
+  border:1px solid #8fa7a752;border-radius:11px;font:600 13px system-ui;white-space:nowrap
+ }
+ body dialog #panel .sp-connections input{padding-inline:10px;font:16px system-ui}
+ body dialog #panel .sp-connections button:not(.unlink){background:#52e4be;color:#092824}
+ body dialog #panel .sp-connections button:disabled{opacity:.48;cursor:default}
+ @media(max-width:420px){
+  body dialog #panel .sp-connections>div{gap:6px;grid-template-columns:minmax(0,1fr) minmax(46px,.39fr) minmax(70px,.61fr)}
+  body dialog #panel .sp-connections input{padding-inline:6px}
  }
  body dialog #panel .sp-mail{min-width:0;width:100%;font:15px/1.5 system-ui}
  body dialog #panel .sp-mail [hidden]{display:none!important}
@@ -373,7 +391,7 @@ btn('#syncLogin',async()=>{
 btn('#mail',()=>mailPanel(true))
 btn('#save',()=>{let url=$('#url').value.trim();if(url&&(!/^https:\/\/[\w.-]+\/?$/.test(url)||!$('#pass').value))return $('#msg').textContent='HTTPS 서버 주소와 암호를 확인하세요.'
 if(endpoint!==url||password!==$('#pass').value){status(0,false);status(1,false)}endpoint=url;password=$('#pass').value;select(current);dlg.close()})
-btn('#reset',async()=>{await forgetDevice();verified.forEach((_,i)=>status(i,false));clearGoogle();syncSecret='';client=endpoint=password=q.value='';log=[];select(current);dlg.close()})
+btn('#reset',async()=>{await forgetDevice();verified.forEach((_,i)=>status(i,false));clearGoogle();syncSecret='';endpoint=password=q.value='';log=[];select(current);dlg.close()})
 })
 if(location.protocol==='https:'){let g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';document.head.append(g)}
 async function read(url,i){
@@ -384,7 +402,7 @@ if(tokens[i]==='server'){
 const token=tokens[i]
 let r=await fetch(url,{headers:{Authorization:'Bearer '+token}})
 if(tokens[i]!==token)throw Error('계정이 변경됐습니다.')
-status(i,r.ok&&!!tokens[i]);if(r.status===401){clearGoogle(i===4?'calendar':'mail');summaryGoogle()}
+status(i,r.ok&&!!tokens[i]);if(r.status===401){clearGoogle(googleSlots[i-2])}
 if(!r.ok)throw Error('Google 조회 실패 · 권한 및 API 설정을 확인하세요 ('+r.status+')')
 return r.json()}
 $('form').onsubmit=async e=>{
@@ -501,7 +519,7 @@ async function recentInbox(){
   details.forEach((entry,i)=>{
    const mail=entry.value
    const link=document.createElement('a')
-   const account=mailAccount?'?authuser='+encodeURIComponent(mailAccount):''
+   const account=accounts[0]?'?authuser='+encodeURIComponent(accounts[0]):''
    link.href='https://mail.google.com/mail/'+account+'#inbox/'+encodeURIComponent(messages[i].id)
    link.target='_blank'
    link.rel='noopener noreferrer'
@@ -535,129 +553,149 @@ async function stats(){
  else{const quota=data.storageQuota||{};dest.textContent=quota.usage==null?'정보 없음':gb(quota.usage)+(quota.limit?' / '+gb(quota.limit):' 사용')}
  }))
 }
-let mailAccount='',mailGeneration=0
 const scopes=['gmail.readonly','drive.metadata.readonly','calendar.events.readonly'].map(s=>'https://www.googleapis.com/auth/'+s)
 const googleNames=['Gmail','Drive','Calendar']
 const calRoot='https://www.googleapis.com/calendar/v3/calendars/primary/events'
 const googleClient='533019652567-04qijuju00odsnqtcrugu6kudvgu1aao.apps.googleusercontent.com'
-let calendarAccount='',calendarGeneration=0
+const googleSlots=['gmail','drive','calendar']
+const accounts=['','','']
+const attempts=[0,0,0]
 function clearGoogle(part='all'){
- if(part!=='calendar'){
- mailGeneration++;mailAccount='';delete tokens[2];delete tokens[3];[2,3].forEach(i=>status(i,false));out.textContent=''
- if($('#unread'))stats()
- }
- if(part!=='mail'){
- calendarGeneration++;calendarAccount='';delete tokens[4];status(4,false)
- updateCalendarLink()
- if($('#agenda'))$('#agenda').textContent='Google Calendar 연결 필요'
- }
-}
-function updateCalendarLink(){
- const link=$('#calendarLink')
- if(!link)return
- const url=new URL('https://calendar.google.com/calendar/r')
- if(calendarAccount){
-  url.searchParams.set('authuser',calendarAccount)
-  link.href=url.href
- }else{
-  const chooser=new URL('https://accounts.google.com/AccountChooser')
-  chooser.searchParams.set('continue',url.href)
-  link.href=chooser.href
- }
+ googleSlots.forEach((slot,n)=>{
+  if(part!=='all'&&part!==slot)return
+  attempts[n]++
+  accounts[n]=''
+  delete tokens[n+2]
+  status(n+2,false)
+  if(n===0)inboxRequest++
+  if(n===2&&$('#agenda'))$('#agenda').textContent='Google Calendar 연결 필요'
+ })
+ out.textContent=''
+ summaryGoogle()
 }
 function summaryGoogle(){
- updateCalendarLink()
- if($('#mailStatus'))$('#mailStatus').textContent=mailAccount?mailAccount+' · '+googleNames.slice(0,2).map((n,i)=>n+(verified[i+2]?' ✓':tokens[i+2]?' 확인 필요':' 미연결')).join(' / '):'메일과 파일을 관리할 계정을 선택하세요.'
- if($('#detach'))$('#detach').hidden=!mailAccount
- if($('#calStatus'))$('#calStatus').textContent=calendarAccount?calendarAccount+(verified[4]?' · 일정 조회 가능':' · 권한 확인 필요'):'일정 전용 계정을 따로 선택할 수 있습니다.'
- if($('#offCal'))$('#offCal').hidden=!calendarAccount
+ const destinations=['https://mail.google.com/mail/','https://drive.google.com/drive/','https://calendar.google.com/calendar/r']
+ googleSlots.forEach((slot,n)=>{
+  const row=$('#google-'+slot)
+  if(!row)return
+  const address=accounts[n]
+  const url=new URL(destinations[n])
+  if(address)url.searchParams.set('authuser',address)
+  const chooser=new URL('https://accounts.google.com/AccountChooser')
+  chooser.searchParams.set('continue',url.href)
+  row.querySelector('a').href=address?url.href:chooser.href
+  const input=row.querySelector('input')
+  if(!input.dataset.edited||input.value.toLowerCase()===address.toLowerCase()){input.value=address;delete input.dataset.edited}
+  row.querySelector('.unlink').disabled=!address
+  row.querySelector('output').textContent=input.dataset.edited?'변경 전 · '+(address||'미연결'):address?
+   (verified[n+2]?'연결됨':'권한 확인 필요')+(tokens[n+2]==='server'?' · 서버':' · 현재 탭'):'미연결'
+ })
+ if($('#calStatus'))$('#calStatus').textContent=accounts[2]?accounts[2]+(verified[4]?' · 일정 조회 가능':' · 권한 확인 필요'):'일정 전용 계정을 따로 선택할 수 있습니다.'
+ if($('#offCal'))$('#offCal').hidden=!accounts[2]
+}
+function connectInTab(n,input,start,message){
+ const expected=input.value.trim().toLowerCase()
+ if(!input.reportValidity())return
+ if(!window.google?.accounts?.oauth2){message.textContent='Google 로그인 모듈을 확인하세요.';return}
+ const id=++attempts[n]
+ const fail=text=>{start.disabled=false;if(id===attempts[n])message.textContent=text}
+ start.disabled=true
+ message.textContent='Google 계정을 선택하세요.'
+ try{
+  google.accounts.oauth2.initTokenClient({
+   client_id:googleClient,prompt:'select_account',include_granted_scopes:false,
+   scope:'openid email '+scopes[n],...(expected?{login_hint:expected}:{}),
+   error_callback:()=>fail('인증 창이 닫혔거나 차단되었습니다.'),
+   callback:async result=>{
+    if(id!==attempts[n])return
+    const token=result.access_token
+    if(!token||!google.accounts.oauth2.hasGrantedAllScopes(result,scopes[n]))return fail('읽기 권한을 승인해 주세요.')
+    try{
+     const headers={Authorization:'Bearer '+token}
+     const profile=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers})
+     if(!profile.ok)throw Error()
+     const {email,email_verified}=await profile.json()
+     if(!email||email_verified!==true||expected&&email.toLowerCase()!==expected)return fail('입력한 이메일과 일치하는 계정을 선택하세요.')
+     const check=await fetch([gmailURL,driveURL,calRoot+'?maxResults=1&fields=kind'][n],{headers})
+     if(!check.ok)throw Error()
+     if(id!==attempts[n])return
+     delete input.dataset.edited
+     clearGoogle(googleSlots[n])
+     tokens[n+2]=token
+     accounts[n]=email
+     status(n+2,true)
+     summaryGoogle()
+     if(n===2)$('#today')?.click()
+     setTimeout(()=>{
+      if(tokens[n+2]===token)clearGoogle(googleSlots[n])
+     },Number(result.expires_in||3600)*1000)
+    }catch{fail('계정과 읽기 권한을 확인하세요.')}
+    finally{start.disabled=false}
+   }
+  }).requestAccessToken()
+ }catch{fail('Google 로그인 창을 열지 못했습니다.')}
 }
 function setupCalendar(){
  const start=$('#authCal'),msg=$('#calStatus')
  if(!start)return
  summaryGoogle()
- if(bindGoogleSync('calendar',start,$('#offCal'),msg))return
- btn('#offCal',()=>{clearGoogle('calendar');summaryGoogle();start.disabled=false})
- start.onclick=()=>{
- const generation=++calendarGeneration
- const fail=text=>{start.disabled=false;msg.textContent=text}
- if(!window.google?.accounts?.oauth2)return fail('Google 로그인 모듈을 확인하세요.')
- start.disabled=true;msg.textContent='일정 계정을 선택하세요.'
- try{
- google.accounts.oauth2.initTokenClient({client_id:googleClient,prompt:'select_account',include_granted_scopes:false,scope:'openid email '+scopes[2],
- error_callback:()=>fail('인증 창이 닫혔거나 차단되었습니다.'),
- callback:async r=>{
- if(generation!==calendarGeneration)return
- const token=r.access_token
- if(!token||!google.accounts.oauth2.hasGrantedAllScopes(r,scopes[2]))return fail('일정 읽기 권한을 승인하세요.')
- try{
- const headers={Authorization:'Bearer '+token}
- const profile=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers})
- if(!profile.ok)throw Error()
- const account=(await profile.json()).email
- const check=await fetch(calRoot+'?maxResults=1&fields=kind',{headers})
- if(!account||!check.ok)throw Error()
- if(generation!==calendarGeneration)return
- clearGoogle('calendar');tokens[4]=token;calendarAccount=account;status(4,true);start.disabled=false;summaryGoogle()
- if($('#today'))$('#today').click()
- setTimeout(()=>{if(tokens[4]===token){clearGoogle('calendar');summaryGoogle()}},Number(r.expires_in||3600)*1000)
- }catch{fail('기본 캘린더 조회 실패 · 권한을 확인하세요.')}
- }}).requestAccessToken()
- }catch{fail('인증 창을 열 수 없습니다.')}
+ if(syncSecret){
+  start.onclick=()=>mailPanel(true).then(()=>$('#google-calendar input').focus())
+  $('#offCal').onclick=()=>disconnectGoogle('calendar',msg)
+  return
  }
+ btn('#offCal',()=>clearGoogle('calendar'))
+ start.onclick=()=>connectInTab(2,document.createElement('input'),start,msg)
+}
+function googleConnections(){
+ const group=document.createElement('div')
+ group.className='sp-connections'
+ panel.append(group)
+ googleSlots.forEach((slot,n)=>{
+  const row=document.createElement('div')
+  row.id='google-'+slot
+  const name=googleNames[n]
+  row.innerHTML=`<a id="${slot}Link" target="_blank" rel="noopener noreferrer">${name} ↗</a>
+   <output aria-live="polite"></output>
+   <input type="email" aria-label="${name} 계정" autocomplete="off" spellcheck="false" placeholder="name@gmail.com">
+   <button type="button" aria-label="${name} 연결">연결</button>
+   <button type="button" class="unlink" aria-label="${name} 연결 해제">연결 해제</button>`
+  group.append(row)
+  const input=row.querySelector('input'),message=row.querySelector('output')
+  const [start,stop]=row.querySelectorAll('button')
+  input.oninput=()=>{
+   input.dataset.edited='1'
+   message.textContent=accounts[n]?'현재 · '+accounts[n]:'미연결'
+  }
+  start.onclick=()=>{
+   if(!syncSecret)return connectInTab(n,input,start,message)
+   input.required=true
+   if(!input.reportValidity())return
+   connectServer(slot,input,start,message)
+  }
+  stop.onclick=()=>{
+   if(tokens[n+2]==='server'){
+    if(input.value.trim().toLowerCase()!==accounts[n].toLowerCase()&&!confirm(name+'의 기존 연결을 해제할까요?'))return
+    delete input.dataset.edited
+    return disconnectGoogle(slot,message)
+   }
+   delete input.dataset.edited
+   clearGoogle(slot)
+   start.disabled=false
+  }
+ })
+ const note=document.createElement('p')
+ note.textContent=syncSecret?'Google 승인 후 인증 창을 닫으면 연결 상태가 갱신됩니다.':'현재 탭에서만 연결됩니다. 기기 간 동기화는 연결 설정에서 로그인하세요.'
+ if(syncSecret){
+  const refresh=document.createElement('button')
+  refresh.textContent='연결 확인'
+  refresh.onclick=()=>restoreGoogle().catch(error=>{note.textContent=error.message})
+  group.append(refresh)
+ }
+ group.append(note)
+ summaryGoogle()
 }
 const calButtons='<div class="row"><button class="go" id="authCal">캘린더 연결</button><button id="offCal">일정 연결 해제</button></div><p id="calStatus" role="status"></p>'
-function setupMail(){
- setupCalendar()
- const email=$('#mailAddress'),id=$('#webId'),msg=$('#mailStatus'),start=$('#authorize')
- email.value=mailAccount||prefs.mailAddress||''
- id.value=googleClient
- $('#googleConfig').open=false
- summaryGoogle()
- if(bindGoogleSync('mail',start,$('#detach'),msg))return
- btn('#detach',async()=>{
- clearGoogle('mail');email.value='';summaryGoogle();start.disabled=false
- await persist({mailAddress:''});msg.textContent='현재 탭에서 연결 해제됨 · Google 계정의 앱 권한은 별도로 관리하세요.'
- })
- start.onclick=()=>{
- const address=email.value.trim().toLowerCase(),cid=id.value.trim()
- const chosen=scopes.slice(0,2).filter((_,n)=>$('#scope'+n).checked)
- if(!chosen.length){msg.textContent='서비스를 선택하세요.';return}
- if(address&&!email.checkValidity()){msg.textContent='기본 이메일 주소를 확인하세요.';return}
- if(!/^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(cid)){$('#googleConfig').open=true;msg.textContent='웹 클라이언트 ID를 입력하세요.';id.focus();return}
- if(!window.google?.accounts?.oauth2){msg.textContent='Google 로그인 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도하세요.';return}
- const generation=++mailGeneration
- start.disabled=true;msg.textContent='Google 승인 대기 중…'
- const fail=text=>{start.disabled=false;msg.textContent=text+(mailAccount?' · 기존 계정 유지':'')}
- try{
- google.accounts.oauth2.initTokenClient({client_id:cid,...(address?{login_hint:address}:{}),prompt:address?'':'select_account',include_granted_scopes:false,scope:['openid','email',...chosen].join(' '),
- error_callback:()=>fail('로그인 창이 닫혔거나 차단되었습니다.'),
- callback:async r=>{
- if(generation!==mailGeneration)return
- if(!r.access_token)return fail('Google 로그인이 취소되었습니다.')
- try{
- const token=r.access_token
- const response=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:'Bearer '+token}})
- if(!response.ok)return fail('Google 계정을 확인하지 못했습니다.')
- const account=(await response.json()).email
- if(generation!==mailGeneration)return
- if(!account||address&&account.toLowerCase()!==address)return fail('선택한 계정과 입력한 주소가 다릅니다.')
- const granted=scopes.map(s=>chosen.includes(s)&&google.accounts.oauth2.hasGrantedAllScopes(r,s))
- if(!granted.some(Boolean))return fail('선택한 서비스에 읽기 권한이 필요합니다.')
- clearGoogle('mail');client=cid;mailAccount=account;email.value=account
- granted.forEach((ok,n)=>{if(ok)tokens[n+2]=token})
- setTimeout(()=>{if([tokens[2],tokens[3]].includes(token)){clearGoogle('mail');summaryGoogle()}},Number(r.expires_in||3600)*1000)
- msg.textContent='서비스별 접근 확인 중…'
- await Promise.all([verifyGoogle(2),verifyGoogle(3)])
- start.disabled=false
- if(mailAccount!==account)return
- summaryGoogle();if($('#unread'))stats()
- await persist({googleId:cid,mailAddress:account})
- }catch{fail('계정 연결을 확인하지 못했습니다.')}
- }}).requestAccessToken()
- }catch{fail('Google 로그인 창을 열지 못했습니다.')}
- }
-}
 async function eventsForMonth(y,m,el){
  if(!tokens[4]){el.textContent='Google Calendar 연결 필요';return}
  el.textContent='일정 조회 중…'
@@ -678,7 +716,7 @@ btn('#handoff',async()=>{
 })
 async function mailPanel(only=false){
  await ready;show(only?'Google 통합 연결':'Gmail')
- if(only){panel.innerHTML='<div class="row"><a target="_blank" rel="noopener" href="https://mail.google.com/">Gmail ↗</a><a target="_blank" rel="noopener" href="https://drive.google.com/">Drive ↗</a><a target="_blank" rel="noopener noreferrer" id="calendarLink">Calendar ↗</a></div><p>메일·파일 계정과 일정 계정을 각각 연결하세요.</p>'+'<label>Google 계정 · 선택 입력<input id="mailAddress" type="email" placeholder="name@gmail.com" autocomplete="email"></label><div class="scope"><label><input type="checkbox" checked id="scope0">Gmail</label><label><input type="checkbox" checked id="scope1">Drive 목록</label></div><div class="row"><button class="go" id="authorize">Gmail·Drive 연결</button><button id="detach">연결 해제</button></div><p role="status" id="mailStatus"></p><details id="googleConfig" hidden><input id="webId"></details>'+calButtons+'<p>메일 읽기, 파일 목록, 일정 조회만 요청합니다. 동기화 서버를 사용하면 저장된 연결을 불러올 수 있습니다.</p><p id="note"></p>';setupMail();return}
+ if(only)return googleConnections()
  panel.innerHTML=`<div class="sp-mail">
   <div class="sp-mail-actions">
    <button id="inboxTab" aria-pressed="true">받은편지함</button>
@@ -715,7 +753,7 @@ async function mailPanel(only=false){
  render();picker.onchange=()=>{drafts[n]=values(fields);n=+picker.value;render();note('')}
  $('#reference').textContent=[prefs.common,prefs.rule2,'Gmail 초안에 제목 접두어, 본문, 서명이 들어갑니다. 말투와 작성 규칙은 참고용입니다.'].filter(Boolean).join('\n')
  btn('#saveMail',()=>persist({['mail'+n]:values(fields),lastMail:n}))
- btn('#compose',()=>{const f=values(fields);window.open('https://mail.google.com/mail/?view=cm&fs=1&'+new URLSearchParams({...(mailAccount?{authuser:mailAccount}:{}),su:f.prefix,body:[f.bodyText,f.signature].filter(Boolean).join('\n\n')}),'_blank','noopener,noreferrer')})
+ btn('#compose',()=>{const f=values(fields);window.open('https://mail.google.com/mail/?view=cm&fs=1&'+new URLSearchParams({...(accounts[0]?{authuser:accounts[0]}:{}),su:f.prefix,body:[f.bodyText,f.signature].filter(Boolean).join('\n\n')}),'_blank','noopener,noreferrer')})
 }
 btn('#calendar',()=>{
  show('캘린더',true)
@@ -795,18 +833,14 @@ async function restoreGoogle(login=false) {
  const generation = ++syncGeneration
  const links = await googleSync({action:'status',login:login===true})
  if(generation !== syncGeneration) return
- clearGoogle()
- for(const {slot,email} of links) {
-  if(slot==='mail') {
-   mailAccount=email
-   tokens[2]=tokens[3]='server'
-  }
-  if(slot==='calendar') {
-   calendarAccount=email
-   tokens[4]='server'
-  }
- }
- updateCalendarLink()
+ googleSlots.forEach((slot,n)=>{
+  const link=links.find(item=>item.slot===slot)||(n<2&&links.find(item=>item.slot==='mail'))
+  clearGoogle(slot)
+  if(!link)return
+  accounts[n]=link.email
+  tokens[n+2]='server'
+ })
+ summaryGoogle()
  await Promise.allSettled([verifyGoogle(2),verifyGoogle(3),tokens[4] && read(calRoot+'?maxResults=1',4)])
  if(generation===syncGeneration){
   summaryGoogle()
@@ -814,31 +848,39 @@ async function restoreGoogle(login=false) {
  }
 }
 
-function bindGoogleSync(slot,start,stop,message) {
- if(!syncSecret) return false
- const report = error => {message.textContent=error.message}
- start.onclick=async()=>{
-  const popup=window.open('about:blank','_blank')
-  if(!popup) return report(new Error('Google 로그인 팝업을 허용해 주세요.'))
-  popup.opener=null
-  start.disabled=true
-  try {
-   const {url}=await googleSync({action:'connect',slot})
-   if(new URL(url).origin!=='https://accounts.google.com') throw new Error('Google 로그인 주소를 확인해 주세요.')
-   popup.location.replace(url)
-   message.textContent='Google 승인 후 연결 확인을 눌러 주세요.'
-  } catch(error) {popup.close();report(error)}
-  finally {start.disabled=false}
- }
- stop.onclick=async()=>{
-  try {await googleSync({action:'disconnect',slot});await restoreGoogle()}
-  catch(error){report(error)}
- }
- const refresh=document.createElement('button')
- refresh.textContent='연결 확인'
- refresh.onclick=()=>restoreGoogle().then(()=>{if($('#unread'))return stats()}).catch(report)
- message.after(refresh)
- return true
+async function disconnectGoogle(slot,message){
+ try{
+  await googleSync({action:'disconnect',slot})
+  clearGoogle(slot)
+  await restoreGoogle()
+ }catch(error){message.textContent=error.message}
+}
+async function connectServer(slot,input,start,message){
+ const popup=window.open('about:blank','_blank')
+ if(!popup){message.textContent='Google 로그인 팝업을 허용해 주세요.';return}
+ popup.opener=null
+ const email=input.value.trim().toLowerCase()
+ const epoch=deviceEpoch
+ start.disabled=true
+ try{
+  const {url}=await googleSync({action:'connect',slot,email})
+  if(new URL(url).origin!=='https://accounts.google.com')throw Error('Google 로그인 주소를 확인하세요.')
+  popup.location.replace(url)
+  message.textContent='승인 후 인증 창을 닫아 주세요.'
+  const deadline=Date.now()+600000
+  const poll=setInterval(async()=>{
+   if(!popup.closed&&Date.now()<deadline&&epoch===deviceEpoch)return
+   clearInterval(poll)
+   if(epoch!==deviceEpoch||!syncSecret)return
+   try{
+    await restoreGoogle()
+    const account=accounts[googleSlots.indexOf(slot)]
+    if(account.toLowerCase()!==email)message.textContent='계정 변경이 확인되지 않았습니다.'
+    else if(input.value.trim().toLowerCase()===email)delete input.dataset.edited
+   }catch(error){message.textContent=error.message}
+  },1000)
+ }catch(error){popup.close();message.textContent=error.message}
+ finally{start.disabled=false}
 }
 function focusCommand(){
  const shell=q.closest('.sp-composer')

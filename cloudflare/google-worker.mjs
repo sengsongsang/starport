@@ -1,6 +1,7 @@
 const site = 'https://sengsongsang.github.io'
 const scopes = {
-  mail: ['gmail.readonly', 'drive.metadata.readonly'],
+  gmail: ['gmail.readonly'],
+  drive: ['drive.metadata.readonly'],
   calendar: ['calendar.events.readonly']
 }
 function randomBytes(size) {
@@ -29,6 +30,20 @@ async function token(env, params) {
     body: new URLSearchParams({...params, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET})
   })
   return {ok: response.ok, ...(await response.json())}
+}
+// Old mail rows cover both services. Split only on an explicit change and
+// re-encrypt the untouched service under its own authenticated slot name.
+async function splitMail(env, slot) {
+  if (slot !== 'gmail' && slot !== 'drive') return []
+  const legacy = await env.DB.prepare("SELECT email,sealed FROM google_links WHERE slot='mail'").first()
+  if (!legacy) return []
+  const sibling = slot === 'gmail' ? 'drive' : 'gmail'
+  const value = await seal(env, legacy.sealed, 'mail', true)
+  return [
+    env.DB.prepare("INSERT OR IGNORE INTO google_links SELECT ?,email,? FROM google_links WHERE slot='mail' AND sealed=?")
+      .bind(sibling, await seal(env,value,sibling), legacy.sealed),
+    env.DB.prepare("DELETE FROM google_links WHERE slot='mail' AND sealed=?").bind(legacy.sealed)
+  ]
 }
 function permitted(service, raw) {
   const url = new URL(raw)
@@ -122,12 +137,16 @@ export default {
         if (!result.ok || !result.refresh_token) return reply({error:'오프라인 권한이 필요합니다.'}, 400)
         const account = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {headers:{Authorization:'Bearer '+result.access_token}})
         const profile = await account.json()
-        const expected = entry.slot === 'mail' ? env.MAIL_ACCOUNT : env.CALENDAR_ACCOUNT
+        const [slot, expected] = entry.slot.split(':')
+        if (!Object.hasOwn(scopes,slot)) return reply({error:'다시 연결해 주세요.'},400)
         if (!account.ok || profile.email_verified !== true || !expected || profile.email?.toLowerCase() !== expected.toLowerCase()) return reply({error:'설정된 Google 계정을 선택해 주세요.'}, 403)
         const granted = new Set((result.scope || '').split(' '))
-        if (!scopes[entry.slot].every(scope => granted.has('https://www.googleapis.com/auth/'+scope))) return reply({error:'필요한 읽기 권한을 승인해 주세요.'}, 403)
-        const sealed = await seal(env, result.refresh_token, entry.slot)
-        await env.DB.prepare('INSERT INTO google_links VALUES (?,?,?) ON CONFLICT(slot) DO UPDATE SET email=excluded.email,sealed=excluded.sealed').bind(entry.slot, profile.email, sealed).run()
+        if (!scopes[slot].every(scope => granted.has('https://www.googleapis.com/auth/'+scope))) return reply({error:'필요한 읽기 권한을 승인해 주세요.'}, 403)
+        const sealed = await seal(env, result.refresh_token, slot)
+        await env.DB.batch([
+          ...await splitMail(env,slot),
+          env.DB.prepare('INSERT INTO google_links VALUES (?,?,?) ON CONFLICT(slot) DO UPDATE SET email=excluded.email,sealed=excluded.sealed').bind(slot,profile.email,sealed)
+        ])
         return new Response('Google 연결 완료. 이 창을 닫고 STARPORT에서 연결 확인을 눌러 주세요.', {headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}})
       }
       if (origin !== site) return reply({}, 403)
@@ -138,7 +157,7 @@ export default {
       const passwordMatch = credential === env.ACCESS_SECRET
       const device = passwordMatch ? null : await deviceSession(env,credential)
       if (!passwordMatch && !device) return reply({},403)
-      const {action, slot, service, target, id, expires, opening, login} = await request.json()
+      const {action, slot, email, service, target, id, expires, opening, login} = await request.json()
       if (action === 'security') return reply(await overview(env.DB,device))
       if (action === 'revokeDevice') {
         if (!passwordMatch) return reply({},403)
@@ -165,24 +184,35 @@ export default {
       }
       if (action==='status' && passwordMatch && login===true) await audit(env.DB,request,'login')
       if (action === 'status') return reply((await env.DB.prepare('SELECT slot,email FROM google_links').all()).results)
-      if (action === 'connect' && Object.hasOwn(scopes, slot)) {
+      if (typeof slot !== 'string' || !Object.hasOwn(scopes,slot)) {
+        if (action === 'connect' || action === 'disconnect') return reply({},400)
+      }
+      if (action === 'connect') {
+        // Bind the authenticated user's requested address to this one-time state.
+        const expected = typeof email === 'string' ? email.trim().toLowerCase() : ''
+        if (expected.length>254 || !/^[^\s:@]+@[^\s:@]+$/.test(expected)) return reply({error:'이메일을 입력하세요.'},400)
         const state = encode(randomBytes(32))
-        await env.DB.prepare('DELETE FROM google_pending WHERE expires<=? OR slot=?').bind(Date.now(),slot).run()
-        await env.DB.prepare('INSERT INTO google_pending VALUES (?,?,?)').bind(state,slot,Date.now()+600000).run()
-        const query = new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:redirect,response_type:'code',access_type:'offline',prompt:'consent select_account',state,scope:['openid','email',...scopes[slot].map(s=>'https://www.googleapis.com/auth/'+s)].join(' ')})
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM google_pending WHERE expires<=? OR slot LIKE ?').bind(Date.now(),slot+':%'),
+          env.DB.prepare('INSERT INTO google_pending VALUES (?,?,?)').bind(state,slot+':'+expected,Date.now()+600000)
+        ])
+        const query = new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:redirect,response_type:'code',access_type:'offline',prompt:'consent select_account',login_hint:expected,state,scope:['openid','email',...scopes[slot].map(s=>'https://www.googleapis.com/auth/'+s)].join(' ')})
         return reply({url:'https://accounts.google.com/o/oauth2/v2/auth?'+query})
       }
-      if (action === 'disconnect' && Object.hasOwn(scopes, slot)) {
+      if (action === 'disconnect') {
         await env.DB.batch([
-          env.DB.prepare('DELETE FROM google_pending WHERE slot=?').bind(slot),
+          ...await splitMail(env,slot),
+          env.DB.prepare('DELETE FROM google_pending WHERE slot LIKE ?').bind(slot+':%'),
           env.DB.prepare('DELETE FROM google_links WHERE slot=?').bind(slot)
         ])
         return reply({})
       }
       if (action !== 'read' || ![2,3,4].includes(service) || !permitted(service,target)) return reply({},400)
-      const group = service === 4 ? 'calendar' : 'mail'
-      const row = await env.DB.prepare('SELECT sealed FROM google_links WHERE slot=?').bind(group).first()
+      const slotName = ['gmail','drive','calendar'][service-2]
+      const row = await env.DB.prepare('SELECT slot,sealed FROM google_links WHERE slot IN (?,?) ORDER BY slot=? DESC LIMIT 1')
+        .bind(slotName,service===4 ? slotName : 'mail',slotName).first()
       if (!row) return reply({},401)
+      const group = row.slot
       stage = 'decrypt'
       const refresh_token = await seal(env,row.sealed,group,true)
       stage = 'refresh'

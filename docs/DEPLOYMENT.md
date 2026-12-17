@@ -14,7 +14,7 @@ GitHub Pages는 기본 브랜치 루트를 제공한다. `app.js` 수정 후 `in
 | --- | --- | --- |
 | D1 바인딩 | `DB` | 사용자 Google 연결과 진행 중인 OAuth 연결 |
 | 환경변수 | `GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI` | 기존 Google OAuth 웹 클라이언트와 Worker의 `/google/callback` |
-| 환경변수 | `MAIL_ACCOUNT`, `CALENDAR_ACCOUNT` | 각각의 허용 계정. 실제 주소는 Cloudflare에서 관리 |
+| 환경변수 | `MAIL_ACCOUNT`, `CALENDAR_ACCOUNT` | 기존 배포 호환을 위해 보존. 신규 연결은 인증된 요청에서 지정한 주소와 Google이 확인한 주소를 대조 |
 | Secret | `GOOGLE_CLIENT_SECRET` | Google OAuth 토큰 교환 |
 | Secret | `TOKEN_SECRET` | D1에 저장한 토큰 암호화. 값을 임의로 바꾸면 기존 연결을 읽지 못함 |
 | Secret | `ACCESS_SECRET` | 동기화 암호 및 기기 세션 서명. 변경 시 기존 기기 세션 무효화 |

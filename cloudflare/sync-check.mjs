@@ -65,3 +65,52 @@ try {
   assert.equal((await call({action:'status'},session)).status,403)
 } finally {Date.now=realNow}
 console.log('STARPORT Worker access and device session checks passed.')
+
+// Independent Google slots, using only in-memory D1 and synthetic OAuth responses.
+env.DB.batch=statements=>statements.map(statement=>statement.run())
+const originalFetch=globalThis.fetch
+const links=async()=>Object.fromEntries((await (await call({action:'status'},env.ACCESS_SECRET)).json()).map(x=>[x.slot,x.email]))
+let approved,scope
+async function authorize(slot,email,chosen=email){
+ const connection=await call({action:'connect',slot,email},env.ACCESS_SECRET)
+ const params=new URL((await connection.json()).url).searchParams
+ assert.equal(params.get('login_hint'),email)
+ scope=params.get('scope')
+ assert.equal(scope.split(' ').length,3)
+ approved=chosen
+ const callback=new URL(env.GOOGLE_REDIRECT_URI)
+ callback.search=new URLSearchParams({code:'fake',state:params.get('state')})
+ return worker.fetch(new Request(callback),env)
+}
+try{
+ globalThis.fetch=async (url,options)=>{
+  if(url==='https://oauth2.googleapis.com/token'){
+   const refresh=options.body.get('refresh_token')
+   return Response.json({access_token:refresh||'test',refresh_token:approved,scope})
+  }
+  if(url==='https://openidconnect.googleapis.com/v1/userinfo')return Response.json({email_verified:true,email:approved})
+  return Response.json({source:options.headers.Authorization})
+ }
+ const primary='primary@example.test',drive='files@example.test',calendar='dates@example.test'
+ // Simulate a pre-split link with its original AES-GCM associated data.
+ const encoder=new TextEncoder()
+ const digest=await crypto.subtle.digest('SHA-256',encoder.encode('STARPORT Google tokens '+env.TOKEN_SECRET))
+ const key=await crypto.subtle.importKey('raw',digest,'AES-GCM',false,['encrypt'])
+ const iv=crypto.getRandomValues(new Uint8Array(12))
+ const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode('mail')},key,encoder.encode(primary))
+ db.prepare('INSERT INTO google_links VALUES (?,?,?)').run('mail',primary,Buffer.concat([iv,Buffer.from(encrypted)]).toString('base64'))
+ assert.equal((await authorize('drive',drive,primary)).status,403)
+ assert.deepEqual(await links(),{mail:primary})
+ assert.equal((await authorize('drive',drive)).status,200)
+ assert.equal((await authorize('calendar',calendar)).status,200)
+ assert.deepEqual(await links(),{gmail:primary,drive,calendar})
+ const targets=['gmail.googleapis.com/gmail/v1/users/me/labels/INBOX','www.googleapis.com/drive/v3/about','www.googleapis.com/calendar/v3/calendars/primary/events']
+ for(const [i,target] of targets.entries()){
+  const response=await call({action:'read',service:i+2,target:'https://'+target},env.ACCESS_SECRET)
+  assert.equal((await response.json()).source,'Bearer '+[primary,drive,calendar][i])
+ }
+ assert.equal((await authorize('gmail','new@example.test')).status,200)
+ assert.equal((await call({action:'disconnect',slot:'drive'},env.ACCESS_SECRET)).status,200)
+ assert.deepEqual(await links(),{gmail:'new@example.test',calendar})
+}finally{globalThis.fetch=originalFetch}
+console.log('Independent Google account checks passed.')
