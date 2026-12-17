@@ -203,7 +203,9 @@ function setupDialogs(){
  }
  body dialog #panel .sp-connections a{grid-column:1;font:650 15px system-ui;text-decoration:none}
  body dialog #panel .sp-connections output{grid-column:2/-1;text-align:right;font:12px system-ui;overflow-wrap:anywhere}
- body dialog #panel .sp-connections :is(input,button){
+ body dialog #panel .sp-connections [hidden]{display:none!important}
+ body dialog #panel .sp-connections select{padding-inline:6px;text-overflow:ellipsis}
+ body dialog #panel .sp-connections :is(input,button,select){
   box-sizing:border-box;min-width:0;width:100%;height:44px;padding:0 4px;margin:0;
   border:1px solid #8fa7a752;border-radius:11px;font:600 13px system-ui;white-space:nowrap
  }
@@ -495,13 +497,18 @@ btn('#reset',async()=>{await forgetDevice();verified.forEach((_,i)=>status(i,fal
 if(location.protocol==='https:'){let g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';document.head.append(g)}
 async function read(url,i){
 if(tokens[i]==='server'){
- try{const data=await googleSync({action:'read',service:i,target:url});status(i,true);return data}
- catch(error){status(i,false);throw error}
+ const email=accounts[i-2],version=attempts[i-2]
+ try{
+  const data=await googleSync({action:'read',service:i,target:url,email})
+  if(version!==attempts[i-2])throw Error('계정이 변경됐습니다.')
+  status(i,true)
+  return data
+ }catch(error){if(version===attempts[i-2])status(i,false);throw error}
 }
 const token=tokens[i]
 let r=await fetch(url,{headers:{Authorization:'Bearer '+token}})
 if(tokens[i]!==token)throw Error('계정이 변경됐습니다.')
-status(i,r.ok&&!!tokens[i]);if(r.status===401){clearGoogle(googleSlots[i-2])}
+status(i,r.ok&&!!tokens[i]);if(r.status===401){tabAccounts[i-2].delete(accounts[i-2]);clearGoogle(googleSlots[i-2])}
 if(!r.ok)throw Error('Google 조회 실패 · 권한 및 API 설정을 확인하세요 ('+r.status+')')
 return r.json()}
 $('form').onsubmit=async e=>{
@@ -658,8 +665,14 @@ const calRoot='https://www.googleapis.com/calendar/v3/calendars/primary/events'
 const googleClient='533019652567-04qijuju00odsnqtcrugu6kudvgu1aao.apps.googleusercontent.com'
 const googleSlots=['gmail','drive','calendar']
 const accounts=['','','']
+const savedAccounts=googleSlots.map(()=>new Set())
+const tabAccounts=googleSlots.map(()=>new Map())
 const attempts=[0,0,0]
 function clearGoogle(part='all'){
+ if(part==='all'){
+  savedAccounts.forEach(set=>set.clear())
+  tabAccounts.forEach(map=>map.clear())
+ }
  googleSlots.forEach((slot,n)=>{
   if(part!=='all'&&part!==slot)return
   attempts[n]++
@@ -678,14 +691,28 @@ function summaryGoogle(){
   const row=$('#google-'+slot)
   if(!row)return
   const address=accounts[n]
+  const select=row.querySelector('select')
+  const input=row.querySelector('input')
+  const choices=[...new Set([address,...(syncSecret?savedAccounts[n]:tabAccounts[n].keys())].filter(Boolean))]
+  const adding=row.dataset.add==='1'
+  select.replaceChildren(...choices.map(email=>new Option(email,email)))
+  if(!address)select.prepend(new Option('계정 선택',''))
+  select.add(new Option('＋ 계정 추가','+'))
+  select.value=address
+  select.title=address
+  select.hidden=adding||!choices.length
+  input.hidden=!select.hidden
+  const [start,stop]=row.querySelectorAll('button')
+  start.textContent=input.hidden?(address&&!verified[n+2]?'재인증':'계정 추가'):'연결'
+  stop.textContent=adding?'취소':'연결 해제'
+  for(const button of [start,stop])button.setAttribute('aria-label',googleNames[n]+' '+button.textContent)
+  stop.disabled=select.disabled||(!adding&&!address)
   const url=new URL(destinations[n])
   if(address)url.searchParams.set('authuser',address)
   const chooser=new URL('https://accounts.google.com/AccountChooser')
   chooser.searchParams.set('continue',url.href)
   row.querySelector('a').href=address?url.href:chooser.href
-  const input=row.querySelector('input')
-  if(!input.dataset.edited||input.value.toLowerCase()===address.toLowerCase()){input.value=address;delete input.dataset.edited}
-  row.querySelector('.unlink').disabled=!address
+  if(!adding&&(!input.dataset.edited||input.value.toLowerCase()===address.toLowerCase())){input.value=address;delete input.dataset.edited}
   row.querySelector('output').textContent=input.dataset.edited?'변경 전 · '+(address||'미연결'):address?
    (verified[n+2]?'연결됨':'권한 확인 필요')+(tokens[n+2]==='server'?' · 서버':' · 현재 탭'):'미연결'
  })
@@ -719,6 +746,8 @@ function connectInTab(n,input,start,message){
      if(!check.ok)throw Error()
      if(id!==attempts[n])return
      delete input.dataset.edited
+     if(input.closest('.sp-connections>div'))delete input.parentElement.dataset.add
+     tabAccounts[n].set(email,token)
      clearGoogle(googleSlots[n])
      tokens[n+2]=token
      accounts[n]=email
@@ -726,7 +755,9 @@ function connectInTab(n,input,start,message){
      summaryGoogle()
      if(n===2)$('#today')?.click()
      setTimeout(()=>{
+      if(tabAccounts[n].get(email)===token)tabAccounts[n].delete(email)
       if(tokens[n+2]===token)clearGoogle(googleSlots[n])
+      else summaryGoogle()
      },Number(result.expires_in||3600)*1000)
     }catch{fail('계정과 읽기 권한을 확인하세요.')}
     finally{start.disabled=false}
@@ -743,7 +774,7 @@ function setupCalendar(){
   $('#offCal').onclick=()=>disconnectGoogle('calendar',msg)
   return
  }
- btn('#offCal',()=>clearGoogle('calendar'))
+ btn('#offCal',()=>{tabAccounts[2].delete(accounts[2]);clearGoogle('calendar')})
  start.onclick=()=>connectInTab(2,document.createElement('input'),start,msg)
 }
 function googleConnections(){
@@ -756,36 +787,80 @@ function googleConnections(){
   const name=googleNames[n]
   row.innerHTML=`<a id="${slot}Link" target="_blank" rel="noopener noreferrer">${name} ↗</a>
    <output aria-live="polite"></output>
+   <select aria-label="${name} 저장된 계정"></select>
    <input type="email" aria-label="${name} 계정" autocomplete="off" spellcheck="false" placeholder="name@gmail.com">
    <button type="button" aria-label="${name} 연결">연결</button>
    <button type="button" class="unlink" aria-label="${name} 연결 해제">연결 해제</button>`
   group.append(row)
   const input=row.querySelector('input'),message=row.querySelector('output')
   const [start,stop]=row.querySelectorAll('button')
+  const picker=row.querySelector('select')
+  function add(){
+   row.dataset.add='1'
+   input.value=''
+   summaryGoogle()
+   input.focus()
+  }
+  async function activate(email){
+   delete input.dataset.edited
+   delete row.dataset.add
+   picker.disabled=start.disabled=stop.disabled=true
+   message.textContent='전환 중…'
+   try{
+    if(syncSecret){
+     if(email!==accounts[n])await googleSync({action:'switch',slot,email})
+     await restoreGoogle()
+    }else{
+     const token=tabAccounts[n].get(email)
+     if(!token)throw Error()
+     clearGoogle(slot)
+     tokens[n+2]=token
+     accounts[n]=email
+     status(n+2,true)
+    }
+    summaryGoogle()
+   }catch{
+    summaryGoogle()
+    message.textContent='전환 실패 · 일괄 연결로 확인하세요.'
+   }finally{picker.disabled=start.disabled=false;stop.disabled=!accounts[n]}
+  }
+  picker.onchange=()=>{
+   if(picker.value==='+')return add()
+   if(picker.value)activate(picker.value)
+  }
   input.oninput=()=>{
    input.dataset.edited='1'
    message.textContent=accounts[n]?'현재 · '+accounts[n]:'미연결'
   }
   start.onclick=()=>{
+   if(input.hidden&&(!accounts[n]||verified[n+2]))return add()
+   const known=[...(syncSecret?savedAccounts[n]:tabAccounts[n].keys()),accounts[n]].find(email=>email&&email.toLowerCase()===input.value.trim().toLowerCase())
+   if(known&&(known!==accounts[n]||verified[n+2]))return activate(known)
    if(!syncSecret)return connectInTab(n,input,start,message)
    input.required=true
    if(!input.reportValidity())return
    connectServer(slot,input,start,message)
   }
   stop.onclick=()=>{
+   if(row.dataset.add){
+    delete row.dataset.add
+    delete input.dataset.edited
+    return summaryGoogle()
+   }
    if(tokens[n+2]==='server'){
     if(input.value.trim().toLowerCase()!==accounts[n].toLowerCase()&&!confirm(name+'의 기존 연결을 해제할까요?'))return
     delete input.dataset.edited
     return disconnectGoogle(slot,message)
    }
    delete input.dataset.edited
+   tabAccounts[n].delete(accounts[n])
    clearGoogle(slot)
    start.disabled=false
   }
  })
  const note=document.createElement('p')
  note.setAttribute('role','status')
- note.textContent=syncSecret?'일괄 연결은 서버에 저장된 계정을 불러옵니다. 계정 변경은 각 줄에서 연결해 주세요.':'서버에 저장된 연결을 사용하려면 연결 설정에서 로그인하세요. 개별 연결은 현재 탭에만 적용됩니다.'
+ note.textContent=syncSecret?'목록에서 선택하면 모든 기기에 사용할 계정이 바뀝니다. 연결 해제는 선택한 계정만 목록에서 삭제합니다.':'서버에 저장된 연결을 사용하려면 연결 설정에서 로그인하세요. 개별 연결은 현재 탭에만 적용됩니다.'
  const bulk=document.createElement('button')
  bulk.id='sp-connect-all'
  bulk.type='button'
@@ -802,7 +877,10 @@ function googleConnections(){
     return
    }
    if(!group.isConnected)return
-   for(const input of group.querySelectorAll('input'))delete input.dataset.edited
+   for(const input of group.querySelectorAll('input')){
+    delete input.dataset.edited
+    delete input.parentElement.dataset.add
+   }
    summaryGoogle()
    const missing=googleNames.filter((_,n)=>!accounts[n])
    const failed=googleNames.filter((_,n)=>accounts[n]&&!verified[n+2])
@@ -953,10 +1031,11 @@ async function googleSync(payload) {
 
 async function restoreGoogle(login=false) {
  const generation = ++syncGeneration
- const links = await googleSync({action:'status',login:login===true})
+ const links = await googleSync({action:'status',includeSaved:true,login:login===true})
  if(generation !== syncGeneration) return
  googleSlots.forEach((slot,n)=>{
-  const link=links.find(item=>item.slot===slot)||(n<2&&links.find(item=>item.slot==='mail'))
+  savedAccounts[n]=new Set(links.filter(item=>item.slot===slot&&item.inactive).map(item=>item.email))
+  const link=links.find(item=>item.slot===slot&&!item.inactive)||(n<2&&links.find(item=>item.slot==='mail'))
   clearGoogle(slot)
   if(!link)return
   accounts[n]=link.email
@@ -972,7 +1051,7 @@ async function restoreGoogle(login=false) {
 
 async function disconnectGoogle(slot,message){
  try{
-  await googleSync({action:'disconnect',slot})
+  await googleSync({action:'disconnect',slot,email:accounts[googleSlots.indexOf(slot)]})
   clearGoogle(slot)
   await restoreGoogle()
  }catch(error){message.textContent=error.message}
@@ -998,7 +1077,11 @@ async function connectServer(slot,input,start,message){
     await restoreGoogle()
     const account=accounts[googleSlots.indexOf(slot)]
     if(account.toLowerCase()!==email)message.textContent='계정 변경이 확인되지 않았습니다.'
-    else if(input.value.trim().toLowerCase()===email)delete input.dataset.edited
+    else if(input.value.trim().toLowerCase()===email){
+     delete input.dataset.edited
+     delete input.parentElement.dataset.add
+     summaryGoogle()
+    }
    }catch(error){message.textContent=error.message}
   },1000)
  }catch(error){popup.close();message.textContent=error.message}

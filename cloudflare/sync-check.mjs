@@ -67,7 +67,7 @@ try {
 console.log('STARPORT Worker access and device session checks passed.')
 
 // Independent Google slots, using only in-memory D1 and synthetic OAuth responses.
-env.DB.batch=statements=>statements.map(statement=>statement.run())
+env.DB.batch=statements=>statements.map(statement=>({meta:statement.run()}))
 const originalFetch=globalThis.fetch
 const links=async()=>Object.fromEntries((await (await call({action:'status'},env.ACCESS_SECRET)).json()).map(x=>[x.slot,x.email]))
 let approved,scope
@@ -112,5 +112,23 @@ try{
  assert.equal((await authorize('gmail','new@example.test')).status,200)
  assert.equal((await call({action:'disconnect',slot:'drive'},env.ACCESS_SECRET)).status,200)
  assert.deepEqual(await links(),{gmail:'new@example.test',calendar})
+ const switchTo=(slot,email)=>call({action:'switch',slot,email},env.ACCESS_SECRET)
+ assert.equal((await switchTo('calendar',primary)).status,409)
+ assert.equal((await switchTo('gmail',primary)).status,200)
+ assert.deepEqual(await links(),{gmail:primary,calendar})
+ const saved=await (await call({action:'status',includeSaved:true},env.ACCESS_SECRET)).json()
+ assert.deepEqual(Object.fromEntries(saved.filter(r=>r.inactive).map(r=>[r.slot,r.email])),{gmail:'new@example.test',drive:primary})
+ assert(saved.every(row=>!('sealed' in row)))
+ assert.equal((await switchTo('gmail','unknown@example.test')).status,409)
+ assert.deepEqual(await links(),{gmail:primary,calendar})
+ assert.equal((await switchTo('drive',primary)).status,200)
+ assert.equal((await switchTo('gmail','new@example.test')).status,200)
+ const readGmail=async email=>call({action:'read',service:2,target:'https://'+targets[0],email},env.ACCESS_SECRET)
+ assert.equal((await readGmail(primary)).status,409)
+ assert.equal((await (await readGmail('new@example.test')).json()).source,'Bearer new@example.test')
+ await call({action:'disconnect',slot:'gmail',email:'new@example.test'},env.ACCESS_SECRET)
+ assert.equal((await switchTo('gmail','new@example.test')).status,409)
+ assert.equal((await switchTo('gmail',primary)).status,200)
+ assert.deepEqual(await links(),{gmail:primary,drive:primary,calendar})
 }finally{globalThis.fetch=originalFetch}
 console.log('Independent Google account checks passed.')

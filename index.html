@@ -90,7 +90,7 @@ showOffice(page)
 function showOffice(page){
 field.value=''
 const appScript = /<script>\s*const \$=s=>document\.querySelector\(s\),btn=[\s\S]*?<\/script>/;
-page = page.replace(appScript, '<script src="./app.js?v=5ff262b"><\/script>');
+page = page.replace(appScript, '<script src="./app.js?v=9200ac7"><\/script>');
 page=page.replace(/<\/head>/i,'<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" href="./icons/starport-64.png"><link rel="apple-touch-icon" href="./icons/starport-180.png"><meta name="theme-color" content="#091416"></head>')
 document.open();document.write(page);document.close()
 }

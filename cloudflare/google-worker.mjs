@@ -42,8 +42,18 @@ async function splitMail(env, slot) {
   return [
     env.DB.prepare("INSERT OR IGNORE INTO google_links SELECT ?,email,? FROM google_links WHERE slot='mail' AND sealed=?")
       .bind(sibling, await seal(env,value,sibling), legacy.sealed),
+    env.DB.prepare("INSERT OR IGNORE INTO google_links SELECT ?,email,? FROM google_links WHERE slot='mail' AND sealed=?")
+      .bind(slot, await seal(env,value,slot), legacy.sealed),
     env.DB.prepare("DELETE FROM google_links WHERE slot='mail' AND sealed=?").bind(legacy.sealed)
   ]
+}
+// Only the active row is used for reads. Parked credentials retain the same
+// service-bound AES-GCM associated data. All swaps run in one D1 transaction.
+function parkCurrent(db,slot,required=null){
+  return db.prepare(`INSERT OR REPLACE INTO google_links(slot,email,sealed)
+    SELECT 'saved:' || slot || ':' || lower(email),email,sealed FROM google_links
+    WHERE slot=? AND (? IS NULL OR EXISTS(SELECT 1 FROM google_links WHERE slot=?))`)
+    .bind(slot,required,required)
 }
 function permitted(service, raw) {
   const url = new URL(raw)
@@ -145,9 +155,11 @@ export default {
         const sealed = await seal(env, result.refresh_token, slot)
         await env.DB.batch([
           ...await splitMail(env,slot),
+          parkCurrent(env.DB,slot),
+          env.DB.prepare('DELETE FROM google_links WHERE slot=?').bind('saved:'+slot+':'+expected),
           env.DB.prepare('INSERT INTO google_links VALUES (?,?,?) ON CONFLICT(slot) DO UPDATE SET email=excluded.email,sealed=excluded.sealed').bind(slot,profile.email,sealed)
         ])
-        return new Response('Google 연결 완료. 이 창을 닫고 STARPORT에서 연결 확인을 눌러 주세요.', {headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}})
+        return new Response('Google 연결 완료. 이 창을 닫아 주세요. 반영되지 않으면 STARPORT에서 일괄 연결을 눌러 주세요.', {headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}})
       }
       if (origin !== site) return reply({}, 403)
       if (request.method === 'OPTIONS') return new Response(null,{status:204,headers})
@@ -157,7 +169,7 @@ export default {
       const passwordMatch = credential === env.ACCESS_SECRET
       const device = passwordMatch ? null : await deviceSession(env,credential)
       if (!passwordMatch && !device) return reply({},403)
-      const {action, slot, email, service, target, id, expires, opening, login} = await request.json()
+      const {action, slot, email, includeSaved, service, target, id, expires, opening, login} = await request.json()
       if (action === 'security') return reply(await overview(env.DB,device))
       if (action === 'revokeDevice') {
         if (!passwordMatch) return reply({},403)
@@ -183,9 +195,27 @@ export default {
         return reply(saved)
       }
       if (action==='status' && passwordMatch && login===true) await audit(env.DB,request,'login')
-      if (action === 'status') return reply((await env.DB.prepare('SELECT slot,email FROM google_links').all()).results)
+      if (action === 'status') {
+        const rows=(await env.DB.prepare('SELECT slot,email FROM google_links').all()).results
+        const active=rows.filter(row=>!row.slot.startsWith('saved:'))
+        if(includeSaved!==true)return reply(active)
+        const saved=rows.filter(row=>row.slot.startsWith('saved:')).map(row=>({
+          slot:row.slot.split(':')[1],email:row.email,inactive:true
+        }))
+        return reply([...active,...saved])
+      }
       if (typeof slot !== 'string' || !Object.hasOwn(scopes,slot)) {
-        if (action === 'connect' || action === 'disconnect') return reply({},400)
+        if (['connect','disconnect','switch'].includes(action)) return reply({},400)
+      }
+      if (action === 'switch') {
+        if(typeof email!=='string'||!email||email.length>254)return reply({},400)
+        const key='saved:'+slot+':'+email.toLowerCase()
+        const results=await env.DB.batch([
+          parkCurrent(env.DB,slot,key),
+          env.DB.prepare('INSERT OR REPLACE INTO google_links SELECT ?,email,sealed FROM google_links WHERE slot=?').bind(slot,key),
+          env.DB.prepare('DELETE FROM google_links WHERE slot=?').bind(key)
+        ])
+        return results[1].meta.changes ? reply({}) : reply({},409)
       }
       if (action === 'connect') {
         // Bind the authenticated user's requested address to this one-time state.
@@ -203,15 +233,16 @@ export default {
         await env.DB.batch([
           ...await splitMail(env,slot),
           env.DB.prepare('DELETE FROM google_pending WHERE slot LIKE ?').bind(slot+':%'),
-          env.DB.prepare('DELETE FROM google_links WHERE slot=?').bind(slot)
+          env.DB.prepare('DELETE FROM google_links WHERE slot=? AND (? IS NULL OR lower(email)=?)').bind(slot,email||null,email?.toLowerCase()||null)
         ])
         return reply({})
       }
       if (action !== 'read' || ![2,3,4].includes(service) || !permitted(service,target)) return reply({},400)
       const slotName = ['gmail','drive','calendar'][service-2]
-      const row = await env.DB.prepare('SELECT slot,sealed FROM google_links WHERE slot IN (?,?) ORDER BY slot=? DESC LIMIT 1')
+      const row = await env.DB.prepare('SELECT slot,email,sealed FROM google_links WHERE slot IN (?,?) ORDER BY slot=? DESC LIMIT 1')
         .bind(slotName,service===4 ? slotName : 'mail',slotName).first()
       if (!row) return reply({},401)
+      if(email && row.email.toLowerCase()!==email.toLowerCase())return reply({},409)
       const group = row.slot
       stage = 'decrypt'
       const refresh_token = await seal(env,row.sealed,group,true)
