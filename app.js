@@ -1665,9 +1665,8 @@ function installWorkDashboard(){
   }
   container.append(actions,input,message)
  }
- for(const [icon,name] of [['♫','작곡'],['↗','금융'],['⛨','보안 센터']]){
+ for(const [icon,name] of [['♫','작곡'],['↗','금융']]){
   const button=createButton(icon+'　'+name,()=>{
-   if(name==='보안 센터')return openSecurity()
    if(name==='금융')return openFinance()
    show(name,true)
    panel.textContent='이 메뉴의 기능은 아직 연결되지 않았어요.'
@@ -2182,7 +2181,9 @@ function installWorkspace(rooms,footer,toggle,createButton){
  theme.setAttribute('aria-description','끄면 다크 모드로 전환합니다')
  theme.setAttribute('aria-checked',String(document.body.classList.contains('sp-light')))
  theme.append(toggle.querySelector('.sp-switch-mark').cloneNode(true))
- picker.append(title,studio,toggle,theme,motionSwitch,hub,connections)
+ const security=createButton('보안 센터',openSecurity)
+ security.insertAdjacentHTML('afterbegin','<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6q0 6 8 10 8-4 8-10V6Z M8 12l3 3 5-6"/></svg>')
+ picker.append(title,studio,toggle,theme,motionSwitch,hub,connections,security)
  document.body.append(picker)
  picker.addEventListener('click',event=>{
   if(motionSwitch.contains(event.target)||theme.contains(event.target))return
@@ -2210,6 +2211,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
  rooms.before(dlg)
  const style=document.createElement('style')
  style.textContent=`
+ body dialog.sp-picker[open]>button{flex-shrink:0}
  body dialog.sp-picker[open]{width:min(370px,92vw);padding:20px;gap:8px;cursor:auto;overflow:auto}
  .sp-picker::backdrop{background:#020c1080;backdrop-filter:blur(5px)}
  body dialog.sp-picker h2{display:flex;align-items:center;justify-content:space-between;margin:0 0 8px;cursor:auto}
@@ -2393,7 +2395,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
  side.addEventListener('click',event=>{
   if(event.target.closest('button[data-i]')&&dlg.matches('.sp-page[open]'))home.onclick()
  },true)
- const links=[home,$('#historyBtn'),$('#people'),$('#calendar'),...side.querySelectorAll('.sp-route'),$('#archive')]
+ const links=[home,$('#historyBtn'),$('#people'),$('#calendar'),...side.querySelectorAll('.sp-route'),$('#archive'),security]
  // Snapshot individual cards so old content can fade without retaining duplicate inputs.
  let transition,revision=0
  const motion=document.createElement('style')
