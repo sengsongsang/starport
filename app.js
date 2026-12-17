@@ -1184,10 +1184,15 @@ function installWorkDashboard(){
  officeBar?.classList.add('sp-office-bar')
  const desktop=matchMedia('(min-width:769px)')
  function fitDashboard(){
-  if(!modeActive||!desktop.matches)return
+  if(!modeActive)return
+  // Anchor to the visible menu, not the empty office header or its grid row.
+  const menu=$('#menu').getBoundingClientRect()
+  const top=Math.max(16,menu.height?menu.bottom+6:0)
+  if(!desktop.matches){
+   dashboard.style.setProperty('--mobile-top',top+'px')
+   return
+  }
   const room=roomsSection.getBoundingClientRect()
-  const bar=officeBar?.getBoundingClientRect()
-  const top=bar?.height?Math.min(room.top,bar.top+12):room.top
   const composer=q.closest('.sp-composer')||q
   const bottom=Math.min(room.bottom,composer.getBoundingClientRect().top-10)
   const width=Math.min(room.width,1400)
@@ -1201,6 +1206,7 @@ function installWorkDashboard(){
  }
  const observer=new ResizeObserver(fitDashboard)
  observer.observe(roomsSection)
+ observer.observe($('#menu'))
  observer.observe(q)
  if(officeBar)observer.observe(officeBar)
  window.addEventListener('resize',fitDashboard)
@@ -1387,6 +1393,7 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
   body .sp-dashboard{position:absolute;left:var(--desk-x);top:var(--desk-y);width:var(--desk-width);height:var(--desk-height);margin:0;min-height:0;overflow:auto;scrollbar-width:thin;box-sizing:border-box}
  }
  .sp-dashboard{container-type:inline-size;margin:18px auto;width:100%;max-width:1400px;color:var(--sp-ink);font:var(--sp-weight) var(--sp-size)/1.45 var(--sp-font);letter-spacing:var(--sp-tracking)}
+ .sp-top,.sp-top>div{padding:0;margin:0;min-height:0}
  .sp-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:18px}
  .sp-top h1{font:750 min(var(--sp-title),9cqw)/1.2 var(--sp-font);letter-spacing:-.045em;margin:0;color:inherit}
  .sp-top small{position:static;display:block;font:600 10px var(--sp-font);letter-spacing:.2em;color:var(--sp-accent);margin-bottom:7px}
@@ -1832,7 +1839,11 @@ function installWorkspace(rooms,footer,toggle,createButton){
  body.sp-light .sp-clock :is(small,svg){color:#98ffe3}
  @media(max-width:768px){
   body.sp-on::after{display:none}
-  body.sp-on .sp-dashboard{margin:8px auto 0;max-width:590px;box-sizing:border-box;padding:0 4px 100px;overflow-y:auto;max-height:calc(100dvh - 76px)}
+  body.sp-on .sp-dashboard{
+   position:fixed;inset:max(env(safe-area-inset-top),var(--mobile-top,56px)) 12px 0;
+   width:auto;height:auto;margin:0 auto;max-width:590px;box-sizing:border-box;
+   padding:0 4px calc(88px + env(safe-area-inset-bottom));overflow-y:auto;scrollbar-width:thin
+  }
   .sp-dashboard .sp-top{margin:0 0 15px}
   .sp-dashboard .sp-top h1{font-size:clamp(23px,7cqw,31px)}
   .sp-dashboard .sp-top small{font-size:9px;margin-bottom:4px}
