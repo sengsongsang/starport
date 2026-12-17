@@ -68,6 +68,15 @@ console.log('STARPORT Worker access and device session checks passed.')
 
 // Independent Google slots, using only in-memory D1 and synthetic OAuth responses.
 env.DB.batch=statements=>statements.map(statement=>({meta:statement.run()}))
+db.exec(readFileSync(new URL('./music-schema.sql',import.meta.url),'utf8'))
+const saveSong=revision=>call({action:'songSave',data:{revision,ciphertext:'a'.repeat(64)}},env.ACCESS_SECRET)
+assert.equal((await call({action:'songList'},'invalid')).status,403)
+assert.deepEqual(await (await call({action:'songList'},env.ACCESS_SECRET)).json(),{revision:0})
+assert.equal((await saveSong(0)).status,200)
+assert.equal((await saveSong(0)).status,409)
+assert.equal((await saveSong(1)).status,200)
+assert.equal((await saveSong(1)).status,409)
+assert.equal((await (await call({action:'songList'},env.ACCESS_SECRET)).json()).revision,2)
 const originalFetch=globalThis.fetch
 const links=async()=>Object.fromEntries((await (await call({action:'status'},env.ACCESS_SECRET)).json()).map(x=>[x.slot,x.email]))
 let approved,scope,sent
@@ -76,7 +85,7 @@ async function authorize(slot,email,chosen=email){
  const params=new URL((await connection.json()).url).searchParams
  assert.equal(params.get('login_hint'),email)
  scope=params.get('scope')
- assert.equal(scope.split(' ').length,slot==='calendar'?5:3)
+ assert.equal(scope.split(' ').length,slot==='calendar'?5:slot==='drive'?4:3)
  approved=chosen
  const callback=new URL(env.GOOGLE_REDIRECT_URI)
  callback.search=new URLSearchParams({code:'fake',state:params.get('state')})
@@ -103,6 +112,40 @@ try{
  assert.equal((await authorize('drive',drive,primary)).status,403)
  assert.deepEqual(await links(),{mail:primary})
  assert.equal((await authorize('drive',drive)).status,200)
+ assert.ok(scope.includes('/drive.readonly')&&scope.includes('/drive.file'))
+ const audioRequest={action:'songAudio',email:drive,id:'test-file',service:3}
+ assert.equal((await call({...audioRequest,email:primary},env.ACCESS_SECRET)).status,409)
+ assert.equal((await call({...audioRequest,id:'bad/path'},env.ACCESS_SECRET)).status,400)
+ const fakeGoogle=globalThis.fetch
+ let audioType='application/pdf'
+ globalThis.fetch=async(endpoint,options)=>{
+  if(endpoint.includes('files/test-file')){
+   assert.equal(options.headers.Authorization,'Bearer '+drive)
+   if(endpoint.includes('alt=media'))return new Response('music')
+   return Response.json({mimeType:audioType})
+  }
+  if(endpoint.includes('uploadType=resumable')){
+   assert.equal(options.headers.Authorization,'Bearer '+drive)
+   assert.equal(JSON.parse(options.body).name,'테스트.wav')
+   return new Response(null,{headers:{Location:'https://www.googleapis.com/upload/drive/v3/files?upload_id=FAKE'}})
+  }
+  if(endpoint.includes('upload_id=FAKE')){
+   assert.equal(options.method,'PUT')
+   assert.equal(await new Response(options.body).text(),'music')
+   return Response.json({id:'test-file'})
+  }
+  return fakeGoogle(endpoint,options)
+ }
+ assert.equal((await call(audioRequest,env.ACCESS_SECRET)).status,415)
+ audioType='audio/wav'
+ assert.equal(await (await call(audioRequest,env.ACCESS_SECRET)).text(),'music')
+ const upload=await worker.fetch(new Request(url,{method:'POST',headers:{
+  Origin:'https://sengsongsang.github.io',Authorization:'Bearer '+env.ACCESS_SECRET,
+  'X-Drive-Account':encodeURIComponent(drive),'X-Song-Name':encodeURIComponent('테스트.wav'),
+  'Content-Type':'audio/wav','Content-Length':'5'},body:'music'}),env)
+ assert.deepEqual(await upload.json(),{id:'test-file'})
+ globalThis.fetch=fakeGoogle
+ console.log('Encrypted song catalog, audio read and upload checks passed.')
  assert.equal((await authorize('calendar',calendar)).status,200)
  assert.deepEqual(await links(),{gmail:primary,drive,calendar})
  assert.ok(scope.includes('/calendar.calendarlist.readonly'))

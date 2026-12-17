@@ -30,3 +30,7 @@ node cloudflare/sync-check.mjs
 ```
 
 이 검사는 실제 Google 계정 없이 실행한다. 라이브 Google 연결과 브라우저 저장 동작은 사용자 승인 세션을 사용해 별도로 확인한다. 웹 Codex Cloud는 개발 환경이며 운영 호스팅과 별개다. CLI 로그인이나 비밀키를 이전 PC에서 복사할 필요는 없다.
+
+## 작곡 동기화
+
+공식 Google Worker의 기존 DB에 cloudflare/music-schema.sql을 한 번 적용한다. 기존 Drive 연결의 음원 읽기와 업로드에는 drive.readonly 및 drive.file 재승인이 필요하다. 업로드는 Worker를 통해 Drive에 전달된다. 운영 음원을 사용하지 않는 저장 충돌 및 모의 Drive 테스트는 node cloudflare/sync-check.mjs에 포함돼 있다.

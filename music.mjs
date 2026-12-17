@@ -7,7 +7,58 @@ function el(tag,cls,text=''){
  node.textContent=text
  return node
 }
-export async function mountSongs(host,bar,signal,{db,record,seal,openRecord}){
+const normalize=name=>name.normalize('NFC').trim().toLowerCase().replace(/\.(mp3|wav|wave|ogg|opus|m4a|aac|flac|aiff?|webm|wma|alac)$/i,'').trim()
+function matches(files,title){
+ const wanted=normalize(title)
+ return wanted?files.filter(file=>normalize(file.name)===wanted):[]
+}
+function fileRef(file,email){
+ return {driveId:file.id,driveEmail:email,track:file.name,mime:file.mimeType}
+}
+async function audioIndex(service,email){
+ const query=new URLSearchParams({q:"trashed = false and mimeType contains 'audio/'",pageSize:1000,
+  fields:'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size,sha256Checksum)'})
+ const files=[]
+ while(true){
+  const page=await service.request({action:'read',service:3,email,target:'https://www.googleapis.com/drive/v3/files?'+query})
+  if(page.incompleteSearch||service.drive()!==email)throw Error('drive')
+  files.push(...(page.files||[]).filter(f=>f.mimeType?.startsWith('audio/')))
+  if(!page.nextPageToken)return files
+  query.set('pageToken',page.nextPageToken)
+ }
+}
+async function pushAudio(service,email,files,file){
+ if(!email||!files||email!==service.drive())throw Error('drive')
+ if(!file.size||file.size>90*1024*1024)throw Error('size')
+ if(!file.type.startsWith('audio/'))throw Error('mime')
+ const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+ const hash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
+ const existing=files.find(f=>f.sha256Checksum===hash)
+ if(existing)return fileRef(existing,email)
+ const uploaded=await service.media(email,null,file)
+ if(!uploaded.id)throw Error('drive')
+ files.push({...uploaded,sha256Checksum:hash})
+ return fileRef(uploaded,email)
+}
+async function saveRemote(service,seal,revision,songs,imported){
+ const encrypted=await seal(new TextEncoder().encode(JSON.stringify({songs,imported})))
+ const bytes=new Uint8Array(await encrypted.arrayBuffer())
+ let binary=''
+ for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
+ const ciphertext=btoa(binary)
+ if(ciphertext.length>1500000)throw Error('capacity')
+ return (await service.request({action:'songSave',data:{revision,ciphertext}})).revision
+}
+function explain(error){
+ if(error.status===409||error.message==='conflict')return '다른 기기에서 변경됐어요. 새로고침 후 다시 시도하세요.'
+ if(error.message==='size'||error.status===413)return '음원 업로드는 파일당 90MB까지 가능합니다.'
+ if(error.message==='mime')return '브라우저가 인식하는 오디오 파일을 선택하세요.'
+ if(error.message==='capacity')return '암호화된 메모 목록의 저장 한도를 초과했어요.'
+ if(error.status===404)return 'Drive 원본을 찾을 수 없습니다. 파일을 다시 선택하세요.'
+ if(error.message==='drive'||error.message==='media'||error.status===403)return 'Drive 계정과 권한을 확인하고 다시 승인하세요.'
+ return '동기화 실패 · 연결 상태와 저장 공간을 확인하세요.'
+}
+export async function mountSongs(host,bar,signal,{db,record,seal,openRecord,service}){
  const database=await db
  const saved=await record('get',catalog)
  let songs=saved?JSON.parse(new TextDecoder().decode(await openRecord(saved.blob))):[]
@@ -15,8 +66,12 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord}){
  if(signal.aborted)return
  const add=el('button','song-add','＋ 추가')
  bar.insertBefore(add,bar.querySelector('#closeBtn'))
- host.innerHTML=`<div class="song-head"><div>제목</div><div>별점</div><div>BPM</div><div>메모</div></div>
- <div class="song-list"></div><small>이 브라우저에 암호화해 저장합니다. 사이트 데이터를 지우면 메모와 음악도 삭제됩니다.</small>
+ host.innerHTML=`<div class="song-sync">
+ <small class="song-status"></small>
+ <button class="song-migrate" hidden></button>
+ <button class="song-access">Drive 연결</button><button class="song-refresh">새로고침</button></div>
+ <div class="song-sync-message" role="status"></div><div class="song-head"><div>제목</div><div>별점</div><div>BPM</div><div>메모</div></div>
+ <div class="song-list"></div><small>${service.connected()?'메모는 D1에 암호화 저장 · 음악은 Drive 원본에 연결 · 메모 삭제 시 원본 유지':'이 브라우저에만 암호화해 저장합니다. 사이트 데이터를 지우면 삭제됩니다.'}</small>
  <div class="song-shade" hidden></div><div role="region" class="song-editor" hidden aria-label="곡 메모 편집">
  <form>
  <div class="song-top"><strong></strong><button type="button" name="dismiss" aria-label="닫기">×</button></div>
@@ -27,19 +82,101 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord}){
  <div class="song-player">
  <div class="song-top"><strong>♫ 음악 플레이어</strong><button name="pick" type="button">음악 파일 선택</button></div>
  <input name="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" hidden>
- <div class="song-track"></div><div class="song-transport"><button type="button" aria-label="재생" name="playTrack">▶︎</button><div class="song-seek"><input type="range" name="seek" aria-label="재생 위치" value="0" min="0" step="0.1"><small></small></div><audio preload="metadata"></audio></div>
+ <div class="song-choices"></div><div class="song-track"></div><div class="song-transport"><button type="button" aria-label="재생" name="playTrack">▶︎</button><div class="song-seek"><input type="range" name="seek" aria-label="재생 위치" value="0" min="0" step="0.1"><small></small></div><audio preload="metadata"></audio></div>
  <button name="detach" type="button">첨부 해제</button></div>
  <div class="song-error" role="status"></div>
  <div class="song-end"><button name="remove" type="button">삭제</button><button type="submit" name="save">저장</button></div>
  </form></div>`
  const find=s=>host.querySelector(s),list=find('.song-list'),editor=find('.song-editor'),shade=find('.song-shade')
  const form=find('form'),f=form.elements,audio=find('audio'),message=find('.song-error')
+ const sync=find('.song-sync'),note=find('.song-status'),migrate=find('.song-migrate'),access=find('.song-access')
+ const syncMessage=find('.song-sync-message'),choices=find('.song-choices')
+ const cloud=service.connected()
+ const local=songs
+ let imported=[],files=null,email='',pending=[],loading=false
+ const localAudio=async song=>new File([await openRecord(await record('get',audioKey(song.id)))],song.track,{type:song.mime})
+ function report(){
+  pending=local.filter(s=>!imported.includes(s.id)&&!songs.some(remote=>remote.id===s.id))
+  migrate.hidden=!cloud||!pending.length
+  migrate.textContent='이 기기 메모 '+pending.length+'개 이전'
+  access.textContent=!cloud?'연결 설정':email?'Drive 권한 승인':'Drive 연결'
+  note.textContent=cloud?'D1 동기화 · '+(email||'Drive 미연결'):'이 기기에만 저장 중'
+ }
+ async function refresh(){
+  if(session||busy||loading||signal.aborted)return
+  if(cloud!==service.connected())return syncMessage.textContent='연결 상태가 변경됐어요. 작곡을 다시 열어 주세요.'
+  if(!cloud){report();render();return}
+  loading=true
+  files=null
+  list.inert=add.disabled=migrate.disabled=true
+  note.textContent='동기화 중…'
+  syncMessage.textContent=''
+  try{
+   const result=await service.request({action:'songList'})
+   const payload=result.revision?JSON.parse(new TextDecoder().decode(await openRecord(new Blob([Uint8Array.from(atob(result.ciphertext),v=>v.charCodeAt(0))])))):{songs:[],imported:[]}
+   if(signal.aborted)return
+   revision=result.revision
+   songs=payload.songs
+   imported=payload.imported
+   email=service.drive()
+   files=null
+   report()
+   render()
+   list.inert=add.disabled=false
+   if(email){
+    try{files=await audioIndex(service,email)}
+    catch{syncMessage.textContent='음원 목록을 가져오지 못했어요. Drive 권한을 확인하세요.'}
+   }
+   if(!session)render()
+   else if(!session.song?.unlinked&&!session.link&&!session.skip&&!busy)suggest()
+   migrate.disabled=false
+  }catch{
+   note.textContent='메모 동기화 실패'
+   syncMessage.textContent='기존 데이터를 보호하기 위해 저장을 중지했어요. 연결 확인 후 새로고침하세요.'
+  }finally{loading=false}
+ }
+ find('.song-refresh').onclick=refresh
+ access.onclick=()=>service.authorize(access,syncMessage)
+ migrate.onclick=async()=>{
+  if(busy||session||loading||!pending.length)return
+  if(pending.some(song=>song.track)&&(!files||!email)){
+   syncMessage.textContent='Drive를 연결하고 새로고침한 후 이전하세요.'
+   return
+  }
+  if(!confirm('이 기기 메모 '+pending.length+'개를 D1으로 복사합니다. 첨부 음악은 연결된 Drive에 저장하며 이 기기 원본은 유지합니다.'))return
+  busy=true
+  list.inert=add.disabled=sync.inert=true
+  try{
+   for(const song of [...pending]){
+    if(signal.aborted)return
+    syncMessage.textContent='이전 중 · 남은 메모 '+pending.length+'개'
+    const item={...song}
+    if(song.track)Object.assign(item,await pushAudio(service,email,files,await localAudio(song)))
+    else{
+     const found=matches(files||[],song.title)
+     if(found.length===1)Object.assign(item,fileRef(found[0],email))
+    }
+    const next=[item,...songs],ids=[...imported,item.id]
+    revision=await saveRemote(service,seal,revision,next,ids)
+    songs=next
+    imported=ids
+    report()
+    render()
+   }
+   syncMessage.textContent='이전 완료 · 원본은 이 기기에 남아 있습니다.'
+  }catch(error){syncMessage.textContent=explain(error)}
+  finally{busy=false;list.inert=add.disabled=sync.inert=false}
+ }
+ window.addEventListener('focus',()=>{if(cloud)refresh()},{signal})
+ document.addEventListener('visibilitychange',()=>{if(cloud&&!document.hidden)refresh()},{signal})
+ host.addEventListener('song-refresh',refresh,{signal})
  function render(){
   list.replaceChildren()
   for(const song of songs){
    const row=el('button','song-row')
    row.type='button'
-   row.append(el('div','song-title',(song.track?'♫  ':'')+song.title),
+   const candidates=!song.track&&!song.unlinked?matches(files||[],song.title):[]
+   row.append(el('div','song-title',(song.track||candidates.length===1?'♫  ':candidates.length?'선택 · ':'')+song.title),
     el('div','song-score','★'.repeat(song.rating)+'☆'.repeat(5-song.rating)),
     el('div','',song.bpm||'—'),el('div','song-summary',song.memo||'—'))
    row.onclick=()=>edit(song,row)
@@ -64,7 +201,7 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord}){
   unload()
   form.reset()
   editor.hidden=shade.hidden=true
-  list.inert=add.disabled=false
+  sync.inert=list.inert=add.disabled=false
   if(restore)(origin?.isConnected?origin:add).focus()
  }
  function dismiss(){
@@ -114,6 +251,7 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord}){
  f.seek.oninput=()=>{audio.currentTime=Number(f.seek.value);progress()}
  progress()
  f.playTrack.onclick=async()=>{
+  if(!audio.hasAttribute('src'))return loadTrack(session,session.link||session.song,true)
   if(!audio.paused)return audio.pause()
   try{await audio.play()}catch{if(session)message.textContent='파일 재생을 시작할 수 없습니다.'}
  }
@@ -124,25 +262,89 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord}){
  f.file.onchange=()=>{
   const file=f.file.files[0]
   if(!file)return
+  session.request++
+  choices.replaceChildren()
   session.file=file
   session.dirty=true
   message.textContent=''
   track(file.name,file)
+  if(cloud)message.textContent='저장하면 Drive에 업로드됩니다. 같은 파일은 재사용합니다.'
  }
  f.detach.onclick=()=>{
+  session.request++
+  choices.replaceChildren()
   session.file=null
   session.dirty=true
   f.file.value=''
   track('')
  }
+ function suggest(){
+  if(!session||!cloud||session.file!==undefined||session.song?.driveId)return
+  message.textContent=''
+  session.request++
+  const found=matches(files||[],f.title.value)
+  choices.replaceChildren()
+  session.link=null
+  if(!found.length){
+   if(files)choices.textContent='제목과 같은 음원이 있으면 자동 연결됩니다.'
+   else choices.textContent=loading?'음원 목록 확인 중…':'Drive가 준비되지 않아 메모만 저장됩니다.'
+   track('')
+   return
+  }
+  const picker=document.createElement('select')
+  picker.setAttribute('aria-label','Drive 음원 선택')
+  picker.append(new Option(found.length>1?'같은 제목 '+found.length+'개 · 음원 선택':'음원 없이 저장',''))
+  for(const file of found){
+   const details=[file.name,file.modifiedTime?.slice(0,10),file.size?(Number(file.size)/1048576).toFixed(1)+' MB':'',file.id.slice(-5)].filter(Boolean).join(' · ')
+   picker.append(new Option(details,file.id))
+  }
+  choices.append(picker)
+  picker.onchange=()=>{
+   const file=found.find(file=>file.id===picker.value)
+   session.dirty=true
+   session.link=file?fileRef(file,email):null
+   session.skip=!file
+   if(file)loadTrack(session,session.link)
+   else track('')
+  }
+  if(found.length===1){
+   picker.value=found[0].id
+   session.link=fileRef(found[0],email)
+   choices.prepend(el('small','','제목 일치 · 저장하면 Drive 원본에 연결됩니다.'))
+   track(found[0].name)
+   f.playTrack.disabled=false
+  }else{
+   track('')
+   choices.append(el('small','','음원을 선택하거나 메모만 저장하세요.'))
+  }
+ }
+ f.title.oninput=()=>{if(session&&!session.song?.driveId){session.skip=false;suggest()}}
+ async function loadTrack(state,item,play=false){
+  const request=++state.request
+  track(item.track)
+  message.textContent='음원 불러오는 중…'
+  try{
+   const blob=item.driveId?await service.media(item.driveEmail,item.driveId):await localAudio(item)
+   if(session!==state||request!==state.request)return
+   message.textContent=''
+   track(item.track,blob)
+   if(play)await audio.play()
+  }catch(error){
+   if(session===state&&request===state.request){
+    message.textContent=item.driveId?explain(error):'이 기기의 음원을 불러오지 못했습니다.'
+    f.playTrack.disabled=false
+   }
+  }
+ }
  async function edit(song,origin){
   if(session)return
-  const state=session={song,origin,id:song?.id||crypto.randomUUID()}
+  const state=session={song,origin,request:0,id:song?.id||crypto.randomUUID()}
   form.reset()
   message.textContent=''
   editor.hidden=shade.hidden=false
   editor.scrollTop=0
-  list.inert=add.disabled=true
+  choices.replaceChildren()
+  sync.inert=list.inert=add.disabled=true
   find('strong').textContent=song?'곡 메모 편집':'새 곡 메모'
   f.title.value=song?.title||''
   f.memo.value=song?.memo||''
@@ -151,24 +353,39 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord}){
   rate(song?.rating||0)
   track(song?.track)
   f.title.focus({preventScroll:true})
-  if(!song?.track)return
-  try{
-   const bytes=await openRecord(await record('get',audioKey(song.id)))
-   if(session===state&&state.file===undefined)track(song.track,new Blob([bytes],{type:song.mime}))
-  }catch{if(session===state&&state.file===undefined)message.textContent='첨부 음악을 불러올 수 없습니다.'}
+  if(!song?.track){
+   if(!song?.unlinked)suggest()
+   return
+  }
+  if(song.driveId)f.playTrack.disabled=false
+  else await loadTrack(state,song)
  }
  async function commit(remove){
   if(busy||!session)return
   const {song,id,file,rating}=session
   const title=f.title.value.trim()
+  if(!remove&&cloud&&loading){message.textContent='음원 목록을 확인하고 있어요. 잠시 후 저장하세요.';return}
   if(!remove&&!title){message.textContent='제목을 입력하세요.';f.title.focus();return}
-  if(remove&&!confirm('이 메모와 첨부 음악을 삭제할까요?'))return
+  if(remove&&!confirm(cloud?'메모를 삭제할까요? Drive의 음악 파일은 유지됩니다.':'이 메모와 첨부 음악을 삭제할까요?'))return
   const item={id,title,rating,bpm:f.bpm.value,memo:f.memo.value,
    track:file===undefined?song?.track:file?.name,mime:file===undefined?song?.mime:file?.type}
   const next=remove?songs.filter(s=>s.id!==id):song?songs.map(s=>s.id===id?item:s):[item,...songs]
   busy=form.inert=true
   message.textContent='저장 중…'
   try{
+   if(cloud){
+    if(!remove){
+     if(file)Object.assign(item,await pushAudio(service,email,files,file))
+     else if(file===null||session.skip)item.unlinked=true
+     else if(song?.driveId)Object.assign(item,{driveId:song.driveId,driveEmail:song.driveEmail})
+     else if(session.link)Object.assign(item,session.link)
+     else if(song?.unlinked&&song.title===title)item.unlinked=true
+    }
+    revision=await saveRemote(service,seal,revision,next,imported)
+    songs=next
+    if(!signal.aborted){render();close();syncMessage.textContent=remove?'메모 삭제 완료':'D1 저장 완료'}
+    return
+   }
    const blob=await seal(new TextEncoder().encode(JSON.stringify(next)))
    const music=!remove&&file?await seal(await file.arrayBuffer()):null
    const version=crypto.randomUUID()
@@ -188,12 +405,12 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord}){
    songs=next
    if(!signal.aborted){render();close()}
   }catch(e){
-   message.textContent=e.message==='conflict'?'다른 탭에서 변경됐어요. 작곡 메뉴를 다시 열어 주세요.':'저장하지 못했어요. 파일 크기와 브라우저 저장 공간을 확인하세요.'
+   message.textContent=cloud?explain(e):e.message==='conflict'?'다른 탭에서 변경됐어요. 작곡 메뉴를 다시 열어 주세요.':'저장하지 못했어요. 파일 크기와 브라우저 저장 공간을 확인하세요.'
   }finally{busy=form.inert=false}
  }
  form.onsubmit=e=>{e.preventDefault();commit(false)}
  f.remove.onclick=()=>commit(true)
  add.onclick=()=>edit(null,add)
  if(localStorage.getItem('starport-page-motion')==='0')host.classList.add('song-still')
- render()
+ await refresh()
 }

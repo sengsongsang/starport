@@ -1,7 +1,7 @@
 const site = 'https://sengsongsang.github.io'
 const scopes = {
   gmail: ['gmail.readonly'],
-  drive: ['drive.metadata.readonly'],
+  drive: ['drive.readonly','drive.file'],
   calendar: ['calendar.events','tasks','calendar.calendarlist.readonly']
 }
 function randomBytes(size) {
@@ -70,6 +70,47 @@ function creation(action,data) {
   if(typeof data.zone!=='string'||!data.zone)return
   return {summary:title,start:{dateTime:data.start,timeZone:data.zone},end:{dateTime:data.end,timeZone:data.zone},
     ...(data.weekly?{recurrence:['RRULE:FREQ=WEEKLY']}:{})}
+}
+// Single-owner encrypted catalog. The server never receives the unlock key.
+async function songs(db,action,data,reply){
+  if(action==='songList'){
+    return reply(await db.prepare('SELECT revision,ciphertext FROM song_catalog WHERE id=1').first()||{revision:0})
+  }
+  const {revision,ciphertext}=data||{}
+  if(!Number.isSafeInteger(revision)||revision<0||typeof ciphertext!=='string'||ciphertext.length<40||
+    ciphertext.length>1500000||!/^[A-Za-z0-9+/]+={0,2}$/.test(ciphertext))return reply({},400)
+  const changed=revision===0
+    ?await db.prepare('INSERT OR IGNORE INTO song_catalog VALUES(1,1,?) RETURNING revision').bind(ciphertext).first()
+    :await db.prepare('UPDATE song_catalog SET revision=revision+1,ciphertext=? WHERE id=1 AND revision=? RETURNING revision').bind(ciphertext,revision).first()
+  return changed?reply(changed):reply({},409)
+}
+async function audioFile(request,action,id,auth,headers,reply){
+  if(action==='songAudio'){
+    if(typeof id!=='string'||!/^[-\w]{1,200}$/.test(id))return reply({},400)
+    const url='https://www.googleapis.com/drive/v3/files/'+id+'?supportsAllDrives=true'
+    const info=await fetch(url+'&fields=mimeType,trashed',auth)
+    if(!info.ok)return reply({},info.status)
+    const meta=await info.json()
+    if(meta.trashed||!meta.mimeType?.startsWith('audio/'))return reply({},415)
+    const file=await fetch(url+'&alt=media',auth)
+    if(!file.ok)return reply({},file.status)
+    return new Response(file.body,{headers:{...headers,'Content-Type':meta.mimeType,'X-Content-Type-Options':'nosniff'}})
+  }
+  const name=decodeURIComponent(request.headers.get('X-Song-Name')||'')
+  const mimeType=request.headers.get('Content-Type')
+  const size=Number(request.headers.get('Content-Length'))
+  if(!name||name.length>255||!/^audio\/[\w.+-]+$/.test(mimeType)||!request.body)return reply({},400)
+  if(!Number.isSafeInteger(size)||size<1||size>90*1024*1024)return reply({},413)
+  const init=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType',{
+    method:'POST',redirect:'error',headers:{...auth.headers,'Content-Type':'application/json','X-Upload-Content-Type':mimeType,'X-Upload-Content-Length':String(size)},
+    body:JSON.stringify({name,mimeType})
+  })
+  if(!init.ok)return reply({},init.status)
+  const destination=new URL(init.headers.get('Location'))
+  if(destination.origin!=='https://www.googleapis.com'||!destination.pathname.startsWith('/upload/drive/'))return reply({},502)
+  const uploaded=await fetch(destination.href,{method:'PUT',redirect:'error',headers:{'Content-Type':mimeType},body:request.body})
+  if(!uploaded.ok)return reply({},uploaded.status)
+  return reply(await uploaded.json())
 }
 function permitted(service, raw) {
   if(typeof raw!=='string')return false
@@ -157,7 +198,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     const origin = request.headers.get('Origin')
-    const headers = {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': site, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Content-Type': 'application/json'}
+    const headers = {'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': site, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'authorization, content-type, x-song-name, x-drive-account', 'Content-Type': 'application/json'}
     const reply = (body, status = 200) => Response.json(body, {status, headers})
     const redirect = env.GOOGLE_REDIRECT_URI
     if (!env.DB || !redirect || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || env.TOKEN_SECRET?.length < 32 || !env.TOKEN_SECRET) return reply({error:'서버 설정 필요'}, 503)
@@ -194,7 +235,13 @@ export default {
       const passwordMatch = credential === env.ACCESS_SECRET
       const device = passwordMatch ? null : await deviceSession(env,credential)
       if (!passwordMatch && !device) return reply({},403)
-      const {action, slot, email, includeSaved, service, target, data, id, expires, opening, login} = await request.json()
+      const upload=request.headers.has('X-Song-Name')
+      const {action, slot, email, includeSaved, service, target, data, id, expires, opening, login} = upload
+        ?{action:'songUpload',service:3,email:decodeURIComponent(request.headers.get('X-Drive-Account')||'')}
+        :await request.json()
+      if(action==='songList'||action==='songSave')return await songs(env.DB,action,data,reply)
+      const audio=action==='songAudio'||upload
+      if(audio&&(service!==3||typeof email!=='string'||!email))return reply({},400)
       if (action === 'security') return reply(await overview(env.DB,device))
       if (action === 'revokeDevice') {
         if (!passwordMatch) return reply({},403)
@@ -266,7 +313,7 @@ export default {
       const payload=creating&&creation(action,data)
       if(creating){
         if(service!==4||!payload||typeof email!=='string'||!email||target!==undefined)return reply({},400)
-      }else if(action!=='read'||![2,3,4].includes(service)||!permitted(service,target))return reply({},400)
+      }else if(!audio&&(action!=='read'||![2,3,4].includes(service)||!permitted(service,target)))return reply({},400)
       const slotName = ['gmail','drive','calendar'][service-2]
       const row = await env.DB.prepare('SELECT slot,email,sealed FROM google_links WHERE slot IN (?,?) ORDER BY slot=? DESC LIMIT 1')
         .bind(slotName,service===4 ? slotName : 'mail',slotName).first()
@@ -284,6 +331,7 @@ export default {
       }
       stage = 'google_api'
       const options={redirect:'error',headers:{Authorization:'Bearer '+access.access_token}}
+      if(audio)return await audioFile(request,action,id,options,headers,reply)
       if(creating){
         options.method='POST'
         options.headers['Content-Type']='application/json'

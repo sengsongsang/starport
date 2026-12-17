@@ -442,7 +442,7 @@ driveRoom.onclick=()=>{
 }
 btn('#settings',()=>{
 show('연결 설정')
-panel.innerHTML='<p>이 기기 기억하기를 선택하면 마지막 사용일부터 30일 동안 동기화 로그인이 유지됩니다. ChatGPT와 MUSE의 초록불은 메뉴를 사용할 수 있다는 뜻입니다. Gmail 연결 상태는 Gmail 표시등에서 확인하세요. Gmail과 Drive는 읽기 전용입니다. 캘린더 연결에는 일정 및 Google Tasks 관리 권한이 필요합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
+panel.innerHTML='<p>이 기기 기억하기를 선택하면 마지막 사용일부터 30일 동안 동기화 로그인이 유지됩니다. ChatGPT와 MUSE의 초록불은 메뉴를 사용할 수 있다는 뜻입니다. Gmail 연결 상태는 Gmail 표시등에서 확인하세요. Gmail은 읽기 전용입니다. Drive는 파일 읽기와 앱에서 만든 파일 관리 권한을 요청합니다. 캘린더 연결에는 일정 및 Google Tasks 관리 권한이 필요합니다.</p><button id="mail">Google 통합 연결</button><p>AI 응답을 받으려면 본인이 배포한 서버 주소와 전용 접속 암호를 입력하세요. 제공업체 API 키는 입력하지 마세요.</p><input id="url" placeholder="https://…workers.dev"><input type="password" autocomplete="off" id="pass" placeholder="서버 접속 암호"><p id="msg"></p><button class="go" id="save">적용</button><button id="reset">연결 초기화</button>'
 $('#url').value=endpoint;$('#pass').value=password
 const sync=document.createElement('div')
 sync.innerHTML='<label>Google 동기화 서버<input id="syncUrl" type="url" placeholder="https://…workers.dev"></label><label>동기화 접속 암호<input id="syncPass" type="password" autocomplete="current-password"></label><label><input type="checkbox" id="rememberDevice"> 이 기기 기억하기 (마지막 사용 후 30일)</label><button id="forgetDevice">이 기기에서 동기화 로그아웃</button><button id="syncLogin">동기화 열기</button><p id="syncMsg" role="status"></p>'
@@ -669,7 +669,8 @@ async function stats(){
  else{const quota=data.storageQuota||{};dest.textContent=quota.usage==null?'정보 없음':gb(quota.usage)+(quota.limit?' / '+gb(quota.limit):' 사용')}
  }))
 }
-const scopes=['gmail.readonly','drive.metadata.readonly','calendar.events'].map(s=>'https://www.googleapis.com/auth/'+s)
+const scopes=['gmail.readonly','drive.readonly','calendar.events'].map(s=>'https://www.googleapis.com/auth/'+s)
+scopes[1]+=' https://www.googleapis.com/auth/drive.file'
 scopes[2]+=' https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.calendarlist.readonly'
 const googleNames=['Gmail','Drive','Calendar']
 const calRoot='https://www.googleapis.com/calendar/v3/calendars/primary/events'
@@ -1388,6 +1389,7 @@ async function restoreGoogle(login=false) {
  if(generation===syncGeneration){
   summaryGoogle()
   if($('#unread'))stats()
+  $('.songbook')?.dispatchEvent(new Event('song-refresh'))
   if(tokens[4])$('#agenda')?.dispatchEvent(new Event('calendar-reset'))
  }
 }
@@ -1458,6 +1460,39 @@ async function openSecurity(){
   },()=>$('#settings').click(),async()=>{await forgetDevice();if(host.isConnected)$('#home').click()})
  }catch{host.textContent='보안 센터를 불러올 수 없습니다.'}
 }
+function musicService(){
+ const connected=()=>syncOrigin===officialSyncOrigin&&!!syncSecret
+ const drive=()=>connected()&&tokens[3]==='server'?accounts[1]:''
+ async function request(payload){
+  if(!connected())throw Error('login')
+  return googleSync(payload)
+ }
+ async function media(email,id,file){
+  if(!email||drive()!==email)throw Error('drive')
+  const headers={Authorization:'Bearer '+syncSecret}
+  if(file){
+   headers['X-Song-Name']=encodeURIComponent(file.name)
+   headers['X-Drive-Account']=encodeURIComponent(email)
+   headers['Content-Type']=file.type
+  }else headers['Content-Type']='application/json'
+  const response=await fetch(officialSyncOrigin,{method:'POST',redirect:'error',headers,
+   body:file||JSON.stringify({action:'songAudio',email,id,service:3})})
+  if(!response.ok)throw Object.assign(Error('media'),{status:response.status})
+  if(email!==drive())throw Error('drive')
+  return file?response.json():response.blob()
+ }
+ return {connected,drive,request,media,
+  authorize(button,note){
+   if(!connected())return $('#settings').click()
+   if(!drive())return mailPanel(true)
+   const input=document.createElement('input')
+   input.hidden=true
+   input.value=drive()
+   button.parentElement.append(input)
+   return connectServer('drive',input,button,note)
+  }
+ }
+}
 async function openMusic(){
  show('작곡',true)
  const host=feedNode('div','','songbook')
@@ -1465,8 +1500,8 @@ async function openMusic(){
  const controller=new AbortController()
  dlg.addEventListener('sp-leave',()=>controller.abort(),{once:true})
  try{
-  const {mountSongs}=await import('./music.mjs?v=9b6f478')
-  if(!controller.signal.aborted)await mountSongs(host,dlg.querySelector('.sp-dialog-bar'),controller.signal,{db,record,seal,openRecord})
+  const {mountSongs}=await import('./music.mjs?v=8ed0664')
+  if(!controller.signal.aborted)await mountSongs(host,dlg.querySelector('.sp-dialog-bar'),controller.signal,{db,record,seal,openRecord,service:musicService()})
  }catch{host.textContent='작곡 메모를 열지 못했습니다. 이 브라우저의 저장소와 연결 상태를 확인하세요.'}
 }
 function openFinance(direct=false){

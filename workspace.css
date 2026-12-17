@@ -704,3 +704,8 @@ body.sp-light main dialog.sp-page #panel .songbook [name=remove]{color:#a31c31}
  .song-score{font-size:12px;letter-spacing:0}
  .songbook .song-editor{padding-bottom:12px}
 }
+.song-sync{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:0 0 8px}
+.songbook .song-sync small{margin:0 auto 0 0}
+.songbook .song-sync-message,.songbook .song-choices{font-size:13px;color:var(--sp-accent);overflow-wrap:anywhere}
+.songbook .song-choices select{display:block;width:100%;max-width:100%;padding:8px;margin-top:8px}
+body main dialog.sp-page #panel .songbook button.song-migrate{color:var(--sp-accent);border-color:currentColor}
