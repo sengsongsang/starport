@@ -827,7 +827,7 @@ function clearGoogle(part='all'){
   status(n+2,false)
   if(n===0)inboxRequest++
   if(n===1){bubble.hidden=true;roomResult=null}
-  if(n===2&&$('#agenda'))$('#agenda').textContent='Google Calendar 연결 필요'
+  if(n===2)$('#agenda')?.dispatchEvent(new Event('calendar-reset'))
  })
  out.textContent=''
  summaryGoogle()
@@ -1043,16 +1043,6 @@ function googleConnections(){
  summaryGoogle()
 }
 const calButtons='<div class="row"><button class="go" id="authCal">캘린더 연결</button><button id="offCal">일정 연결 해제</button></div><p id="calStatus" role="status"></p>'
-async function eventsForMonth(y,m,el){
- if(!tokens[4]){el.textContent='Google Calendar 연결 필요';return}
- el.textContent='일정 조회 중…'
- const params=new URLSearchParams({timeMin:new Date(y,m,1).toISOString(),timeMax:new Date(y,m+1,1).toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:100,fields:'items(summary,start),nextPageToken'})
- try{
- const result=await read(calRoot+'?'+params,4)
- const lines=(result.items||[]).map(e=>(e.start.date||new Date(e.start.dateTime).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))+' · '+(e.summary||'제목 없음'))
- el.textContent=lines.join('\n')+(result.nextPageToken?'\n첫 100건만 표시합니다.':'')||'이번 달 일정이 없습니다.'
- }catch{el.textContent='일정 조회 실패 · Google 연결을 확인하세요.'}
-}
 btn('#googleHub',()=>mailPanel(true))
 btn('#handoff',async()=>{
  await ready;show('ChatGPT로 전달')
@@ -1104,19 +1094,113 @@ async function mailPanel(only=false){
 }
 btn('#calendar',()=>{
  show('캘린더',true)
- const now=new Date(),month=new Date(now.getFullYear(),now.getMonth(),1)
- panel.innerHTML='<div class="row"><button id="prev">‹ 이전</button><output id="month"></output><button id="next">다음 ›</button></div><div class="days"></div><button id="today">오늘</button>'+calButtons+'<p>기본 캘린더 · 기기 시간 기준</p><div id="events"></div>'
+ const month=new Date()
+ month.setDate(1)
+ panel.innerHTML=`<div class="sp-calendar"><div>
+ <div class="sp-cal-tools"><button id="prev" aria-label="이전 달">‹</button><output id="month"></output><button id="next" aria-label="다음 달">›</button><button id="today">오늘</button></div>
+ <div class="sp-month-grid"></div></div>
+ <div class="sp-cal-events month-view"><div class="sp-cal-tools"><strong></strong><button id="allDates">닫기</button></div>
+ <div id="agenda" aria-live="polite"></div>${calButtons}<small>기본 캘린더 · 기기 시간 기준</small></div>
+ <div class="sp-cal-tip" popover="manual" hidden></div></div>`
  setupCalendar()
- function render(){
- const y=month.getFullYear(),m=month.getMonth()
- $('#events').innerHTML='<p id="agenda"></p>'
- eventsForMonth(y,m,$('#agenda'))
- $('#month').textContent=y+'년 '+(m+1)+'월'
- $('.days').innerHTML=Array.from('일월화수목금토',v=>'<div>'+v+'</div>').join('')+'<div></div>'.repeat(month.getDay())+Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>'<div class="'+(new Date(y,m,i+1).toDateString()===now.toDateString()?'today':'')+'">'+(i+1)+'</div>').join('')
+ const grid=$('.sp-month-grid'),side=$('.sp-cal-events'),agenda=$('#agenda'),tip=$('.sp-cal-tip')
+ const time=d=>d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})
+ const date=d=>(d.getMonth()+1)+'월 '+d.getDate()+'일'
+ const parse=v=>new Date(v?.dateTime||v?.date+'T00:00:00')
+ function list(node,items){
+  node.replaceChildren()
+  for(const item of items){
+   const row=feedNode('div','','sp-cal-event')
+   row.append(feedNode('b',item.when,''),document.createTextNode(item.title))
+   node.append(row)
+  }
  }
+ function hide(){
+  if(tip.hidePopover&&tip.matches(':popover-open'))tip.hidePopover()
+  tip.hidden=true
+  tip.replaceChildren()
+ }
+ function preview(e,items){
+  if(e.pointerType!=='mouse')return
+  list(tip,items.slice(0,3))
+  if(items.length>3)tip.append('외 '+(items.length-3)+'건 · 날짜 클릭')
+  tip.hidden=false
+  tip.showPopover?.()
+  tip.style.left=Math.max(6,Math.min(innerWidth-tip.offsetWidth-6,e.clientX+12))+'px'
+  tip.style.top=Math.max(6,e.clientY+tip.offsetHeight+14<innerHeight?e.clientY+12:e.clientY-tip.offsetHeight-12)+'px'
+ }
+ let version=0
+ async function render(){
+  hide()
+  const request=++version,y=month.getFullYear(),m=month.getMonth(),now=new Date()
+  const current=()=>grid.isConnected&&request===version
+  const days=new Date(y,m+1,0).getDate(),buttons=[],items=[]
+  let selected=0,message=tokens[4]?'일정 조회 중…':'Google Calendar 연결 필요'
+  function select(day){
+   selected=day
+   side.classList.toggle('month-view',!day)
+   side.querySelector('strong').textContent=day?date(new Date(y,m,day)):'이번 달 일정'
+   $('#allDates').hidden=!day
+   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i+1===day)))
+   agenda.classList.toggle('has-events',items.length>0)
+   list(agenda,day?onDay(day):items)
+   if(!agenda.childElementCount)agenda.textContent=message||'등록된 일정이 없습니다.'
+  }
+  function onDay(day){
+   return items.filter(i=>i.start<new Date(y,m,day+1)&&i.end>new Date(y,m,day))
+  }
+  $('#allDates').onclick=()=>select(0)
+  $('#month').textContent=y+'년 '+(m+1)+'월'
+  grid.replaceChildren()
+  for(const name of '일월화수목금토')grid.append(feedNode('div',name,''))
+  for(let i=0;i<Math.ceil((month.getDay()+days)/7)*7;i++){
+   const day=i-month.getDay()+1
+   if(day<1||day>days){grid.append(feedNode('div','','sp-blank'));continue}
+   const b=feedNode('button',day,'')
+   if(new Date(y,m,day).toDateString()===now.toDateString())b.setAttribute('aria-current','date')
+   b.onclick=()=>{hide();select(selected===day?0:day)}
+   buttons.push(b)
+   grid.append(b)
+  }
+  select(0)
+  if(!tokens[4])return
+  const params=new URLSearchParams({timeMin:new Date(y,m,1).toISOString(),timeMax:new Date(y,m+1,1).toISOString(),singleEvents:'true',orderBy:'startTime',maxResults:250,fields:'items(summary,start,end),nextPageToken'})
+  try{
+   while(current()){
+    const result=await read(calRoot+'?'+params,4)
+    if(!current())return
+    for(const event of result.items||[]){
+     const start=parse(event.start),end=parse(event.end)
+     const last=new Date(end-1)
+     const range=last>start&&last.toDateString()!==start.toDateString()?' – '+date(last):''
+     const when=date(start)+range+' · '+(event.start.date?'종일':time(start)+(end>start?' – '+time(end):''))
+     items.push({start,end:end>start?end:new Date(+start+1),when,title:event.summary||'제목 없음'})
+    }
+    if(!result.nextPageToken)break
+    params.set('pageToken',result.nextPageToken)
+   }
+   message=''
+  }catch{
+   if(!current())return
+   items.length=0
+   message='일정 조회 실패 · Google 연결을 확인하세요.'
+  }
+  buttons.forEach((b,i)=>{
+   const entries=onDay(i+1)
+   if(!entries.length)return
+   b.setAttribute('aria-label',(i+1)+'일 일정 '+entries.length+'건')
+   const dot=feedNode('i','','sp-dot')
+   dot.onpointerenter=e=>preview(e,entries)
+   dot.onpointerleave=hide
+   b.append(dot)
+  })
+  select(selected)
+ }
+ agenda.addEventListener('calendar-reset',render)
  btn('#prev',()=>{month.setMonth(month.getMonth()-1);render()})
  btn('#next',()=>{month.setMonth(month.getMonth()+1);render()})
- btn('#today',()=>{month.setFullYear(now.getFullYear(),now.getMonth(),1);render()});render()
+ btn('#today',()=>{const now=new Date();month.setFullYear(now.getFullYear(),now.getMonth(),1);render()})
+ render()
 })
 async function archiveFile(file){
  const info=encode.encode(JSON.stringify({name:file.name,type:file.type}))
@@ -2269,6 +2353,64 @@ function installWorkspace(rooms,footer,toggle,createButton){
   .sp-file-date{grid-area:2/2}
   .sp-file-open{grid-area:1/3/3/4}
   body .sp-rooms button[data-i="3"]>.sp-drive-bubble:not([hidden]){font-size:11px;padding:6px;max-width:96%}
+ }
+ body main dialog.sp-page #panel .sp-calendar{
+  --line:color-mix(in srgb,currentColor 15%,transparent);
+  display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);
+  gap:clamp(16px,2.4vw,36px);width:min(100%,1160px);margin:0 auto;align-items:start
+ }
+ .sp-calendar>div{min-width:0}
+ body main dialog.sp-page #panel .sp-calendar button{
+  display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+  margin:0;width:auto;min-width:0;border:1px solid var(--line);border-radius:10px;
+  padding:0 12px;min-height:38px;color:inherit;background:transparent;font:600 14px system-ui
+ }
+ body main dialog.sp-page #panel .sp-calendar button:hover{background:#52e8be18}
+ .sp-cal-tools{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+ body main dialog.sp-page #panel .sp-cal-tools #month{color:inherit;font:700 clamp(17px,2vw,23px) system-ui;white-space:nowrap}
+ .sp-calendar .sp-cal-tools #today{margin-left:auto!important}
+ .sp-month-grid{
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);
+  border-radius:16px;overflow:hidden;background:#82cabb05
+ }
+ .sp-month-grid>*{display:grid;place-items:center;box-sizing:border-box;font:600 13px system-ui;min-height:36px}
+ .sp-month-grid>:not(:nth-child(7n)){border-right:1px solid var(--line)}
+ .sp-month-grid :nth-child(7n+1){color:#f5898d}
+ body.sp-light .sp-month-grid :nth-child(7n+1){color:#af4147}
+ body main dialog.sp-page #panel .sp-month-grid button,.sp-month-grid>.sp-blank{
+  position:relative;border:0;border-radius:0;border-top:1px solid var(--line);
+  border-right:1px solid var(--line);min-height:0;aspect-ratio:1.26;min-width:0;width:100%;
+  padding:0;font:500 16px system-ui;box-shadow:none
+ }
+ body main dialog.sp-page #panel .sp-month-grid button:nth-child(7n),.sp-month-grid>.sp-blank:nth-child(7n){border-right:0}
+ body main dialog.sp-page #panel .sp-month-grid button[aria-current=date]{
+  color:var(--mint);background:#3de6b923;font-weight:800
+ }
+ body main dialog.sp-page #panel .sp-month-grid button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--mint)}
+ .sp-cal-events{padding:16px;border:1px solid var(--line);border-radius:16px;background:#7bbda70a}
+ .sp-cal-events .sp-cal-tools{justify-content:space-between}
+ .sp-cal-events #agenda{overflow:auto;max-height:45dvh;scrollbar-width:thin;line-height:1.6;overflow-wrap:anywhere}
+ .sp-cal-event{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--line);font-size:15px}
+ .sp-cal-event>b{font-size:13px;color:var(--mint)}
+ .sp-calendar .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
+ .sp-calendar #calStatus{font:13px/1.5 system-ui;overflow-wrap:anywhere}
+ body main dialog.sp-page #panel .sp-calendar [hidden]{display:none}
+ @media(max-width:1050px){
+  body main dialog.sp-page #panel .sp-calendar{grid-template-columns:100%;max-width:660px}
+  body main dialog.sp-page #panel .sp-month-grid button,.sp-month-grid>.sp-blank{aspect-ratio:1;min-height:42px;font-size:14px}
+  .sp-cal-events{padding:12px}
+ }
+ .sp-calendar{--mint:#55f1c8}
+ body.sp-light .sp-calendar{--mint:#007460}
+ .sp-month-grid .sp-dot{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:30px;height:38%;display:grid;place-items:center}
+ .sp-dot::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mint)}
+ .sp-dot:hover::before{box-shadow:0 0 9px var(--mint)}
+ .sp-cal-tip{position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(300px,90vw);max-height:45vh;overflow:hidden;padding:14px;background:#142526;color:white;border:1px solid #ffffff38;border-radius:14px;box-shadow:0 12px 36px #0005;pointer-events:none;overflow-wrap:anywhere;z-index:9999}
+ body.sp-light .sp-cal-tip{background:#f6fffd;color:#142526}
+ .sp-cal-tip .sp-cal-event{padding:6px 0}
+ @media(max-width:1050px){
+  .sp-cal-events.month-view .sp-cal-tools,.sp-cal-events.month-view #agenda.has-events{display:none}
+  .sp-calendar .row{margin-top:6px}
  }
  body main dialog.sp-page #panel>p{white-space:pre-line}
  @media(min-width:769px){
