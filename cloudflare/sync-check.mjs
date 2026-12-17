@@ -76,7 +76,7 @@ async function authorize(slot,email,chosen=email){
  const params=new URL((await connection.json()).url).searchParams
  assert.equal(params.get('login_hint'),email)
  scope=params.get('scope')
- assert.equal(scope.split(' ').length,slot==='calendar'?4:3)
+ assert.equal(scope.split(' ').length,slot==='calendar'?5:3)
  approved=chosen
  const callback=new URL(env.GOOGLE_REDIRECT_URI)
  callback.search=new URLSearchParams({code:'fake',state:params.get('state')})
@@ -105,6 +105,16 @@ try{
  assert.equal((await authorize('drive',drive)).status,200)
  assert.equal((await authorize('calendar',calendar)).status,200)
  assert.deepEqual(await links(),{gmail:primary,drive,calendar})
+ assert.ok(scope.includes('/calendar.calendarlist.readonly'))
+ const calendarRead=async (path,service=4)=>(await call({action:'read',service,email:calendar,target:'https://'+path},env.ACCESS_SECRET)).status
+ const listPath='www.googleapis.com/calendar/v3/users/me/calendarList'
+ assert.equal(await calendarRead(listPath),200)
+ assert.equal(await calendarRead(listPath,3),400)
+ assert.equal(await calendarRead('www.googleapis.com/calendar/v3/calendars/ko.south_korea%23holiday%40group.v.calendar.google.com/events'),200)
+ assert.equal(await calendarRead('www.googleapis.com/calendar/v3/calendars/other%2Facl/events'),400)
+ assert.equal(await calendarRead('tasks.googleapis.com/tasks/v1/users/@me/lists'),200)
+ assert.equal(await calendarRead('tasks.googleapis.com/tasks/v1/lists/example/tasks'),200)
+ assert.equal(await calendarRead('tasks.googleapis.com/tasks/v1/lists/example/tasks/other'),400)
  const task={action:'createTask',service:4,email:calendar,data:{title:'Test',due:'2027-01-01T00:00:00.000Z',attendees:['ignored']}}
  const post=body=>call(body,env.ACCESS_SECRET).then(r=>r.status)
  assert.equal(await post({...task,service:2}),400)

@@ -2,7 +2,7 @@ const site = 'https://sengsongsang.github.io'
 const scopes = {
   gmail: ['gmail.readonly'],
   drive: ['drive.metadata.readonly'],
-  calendar: ['calendar.events','tasks']
+  calendar: ['calendar.events','tasks','calendar.calendarlist.readonly']
 }
 function randomBytes(size) {
   return crypto.getRandomValues(new Uint8Array(size))
@@ -78,10 +78,16 @@ function permitted(service, raw) {
   if (url.username || url.password || url.protocol !== 'https:' || url.port) return false
   if (service === 2) return url.hostname === 'gmail.googleapis.com' &&
     /^\/gmail\/v1\/users\/me\/(labels\/INBOX|messages(\/[a-zA-Z0-9_-]+)?)$/.test(url.pathname)
-  if(service===4&&url.origin+url.pathname===taskURL)return true
+  if(service===4&&url.hostname==='tasks.googleapis.com'){
+    return url.pathname==='/tasks/v1/users/@me/lists'||/^\/tasks\/v1\/lists\/(?:@default|[a-zA-Z0-9_-]+=*)\/tasks$/.test(url.pathname)
+  }
   if (url.hostname !== 'www.googleapis.com') return false
   if (service === 3) return ['/drive/v3/about', '/drive/v3/files'].includes(url.pathname)
-  return service === 4 && url.pathname === '/calendar/v3/calendars/primary/events'
+  if(service!==4)return false
+  if(url.pathname==='/calendar/v3/users/me/calendarList')return true
+  const match=/^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(url.pathname)
+  if(!match)return false
+  try { return /^[\w.+@#~-]+$/.test(decodeURIComponent(match[1])) } catch { return false }
 }
 const sessionLifetime = 30 * 24 * 60 * 60 * 1000
 const utf8 = new TextEncoder()

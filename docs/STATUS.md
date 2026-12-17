@@ -21,3 +21,4 @@ PC와 모바일에서 각 탭은 마지막 사용자 입력 후 10분에 잠긴�
 ## 캘린더와 할 일
 - Calendar와 Tasks 명령은 캘린더에 연결한 Google 계정을 함께 사용한다. 기존 읽기 전용 연결은 일정 조회가 가능하다. 등록 전 명령 확인 화면의 Google 권한 다시 승인으로 calendar.events 및 tasks 권한을 승인한다. Google Cloud 프로젝트에서 Calendar API와 Tasks API를 활성화해야 한다.
 - 날짜와 시간은 기기 시간대 기준으로 해석한다. 일정은 기본 캘린더에 등록하며 매주 반복을 선택할 수 있다. Tasks는 기본 목록에서 미완료 할 일을 조회하고 날짜 단위로 등록한다. 등록은 사용자가 확인 버튼을 눌렀을 때만 요청한다.
+- 달력은 기본 일정, Google Calendar 목록의 읽을 수 있는 캘린더, Google Tasks 목록별 마감일이 있는 미완료 할 일을 함께 표시한다. 캘린더 목록은 calendar.calendarlist.readonly 권한이 필요하다. 기존 연결에서는 캘린더 화면의 Google 권한 다시 승인을 사용한다. 공휴일은 구독 목록, 생일은 Google Calendar가 공개하는 생일 일정과 생일 캘린더 기준이다. 연락처를 직접 조회하지 않는다.
