@@ -2411,12 +2411,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
  .sp-calendar #calStatus{font:13px/1.5 system-ui;overflow-wrap:anywhere}
  body main dialog.sp-page #panel .sp-calendar [hidden]{display:none}
  @media(max-width:1050px){
-  body main dialog.sp-page[open]:has(.sp-calendar){
-  background:linear-gradient(128deg,#b7fff916,transparent 42%,#70daca09),#091b2196;
-  backdrop-filter:blur(20px) saturate(135%);box-shadow:inset 0 1px #ffffff26,inset 1px 0 #ffffff12
- }
- body.sp-light main dialog.sp-page[open]:has(.sp-calendar){background:linear-gradient(128deg,#ffffffc4,#efffffa3)}
- body main dialog.sp-page #panel .sp-calendar{grid-template-columns:100%;max-width:660px}
+  body main dialog.sp-page #panel .sp-calendar{grid-template-columns:100%;max-width:660px}
   body main dialog.sp-page #panel .sp-month-grid button,.sp-month-grid>.sp-blank{aspect-ratio:1;min-height:42px;font-size:14px}
   .sp-cal-events{padding:12px}
  }
