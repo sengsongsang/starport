@@ -1111,7 +1111,7 @@ btn('#calendar',()=>{
   node.replaceChildren()
   for(const item of items){
    const row=feedNode('div','','sp-cal-event')
-   row.append(feedNode('b',item.when,''),document.createTextNode(item.title))
+   row.append(feedNode('b',node===tip?item.hours:item.when,''),document.createTextNode(item.title))
    node.append(row)
   }
  }
@@ -1173,8 +1173,9 @@ btn('#calendar',()=>{
      const start=parse(event.start),end=parse(event.end)
      const last=new Date(end-1)
      const range=last>start&&last.toDateString()!==start.toDateString()?' – '+date(last):''
-     const when=date(start)+range+' · '+(event.start.date?'종일':time(start)+(end>start?' – '+time(end):''))
-     items.push({start,end:end>start?end:new Date(+start+1),when,title:event.summary||'제목 없음'})
+     const hours=event.start.date?'종일':time(start)+(end>start?' – '+time(end):'')
+     const when=date(start)+range+' · '+hours
+     items.push({start,end:end>start?end:new Date(+start+1),hours,when,title:event.summary||'제목 없음'})
     }
     if(!result.nextPageToken)break
     params.set('pageToken',result.nextPageToken)
@@ -2354,6 +2355,11 @@ function installWorkspace(rooms,footer,toggle,createButton){
   .sp-file-open{grid-area:1/3/3/4}
   body .sp-rooms button[data-i="3"]>.sp-drive-bubble:not([hidden]){font-size:11px;padding:6px;max-width:96%}
  }
+ body main dialog.sp-page[open]:has(.sp-calendar){
+  background:linear-gradient(128deg,#b7fff916,transparent 42%,#70daca09),#091b2196;
+  backdrop-filter:blur(20px) saturate(135%);box-shadow:inset 0 1px #ffffff26,inset 1px 0 #ffffff12
+ }
+ body.sp-light main dialog.sp-page[open]:has(.sp-calendar){background:linear-gradient(128deg,#ffffffc4,#efffffa3)}
  body main dialog.sp-page #panel .sp-calendar{
   --line:color-mix(in srgb,currentColor 15%,transparent);
   display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);
@@ -2371,7 +2377,16 @@ function installWorkspace(rooms,footer,toggle,createButton){
  .sp-calendar .sp-cal-tools #today{margin-left:auto!important}
  .sp-month-grid{
   display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border:1px solid var(--line);
-  border-radius:16px;overflow:hidden;background:#82cabb05
+  border-radius:16px;overflow:hidden;
+  background:linear-gradient(145deg,#ffffff1e,transparent 42%,#71edda09),linear-gradient(170deg,#70e8d115,#10282e26);
+  box-shadow:inset 0 1px #ffffff47,inset 1px 0 #ffffff1a,9px 13px 26px -9px #0006
+ }
+ body.sp-light .sp-month-grid{
+  background:linear-gradient(145deg,#ffffffdc,#d5f4ef66);
+  box-shadow:inset 0 1px white,9px 13px 26px -9px #164c493d
+ }
+ .sp-month-grid>:nth-child(-n+7){
+  background:linear-gradient(#ffffff16,#ffffff04)
  }
  .sp-month-grid>*{display:grid;place-items:center;box-sizing:border-box;font:600 13px system-ui;min-height:36px}
  .sp-month-grid>:not(:nth-child(7n)){border-right:1px solid var(--line)}
@@ -2380,7 +2395,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
  body main dialog.sp-page #panel .sp-month-grid button,.sp-month-grid>.sp-blank{
   position:relative;border:0;border-radius:0;border-top:1px solid var(--line);
   border-right:1px solid var(--line);min-height:0;aspect-ratio:1.26;min-width:0;width:100%;
-  padding:0;font:500 16px system-ui;box-shadow:none
+  align-items:flex-start;justify-content:flex-start;padding:clamp(4px,1vw,11px);font:500 16px system-ui;box-shadow:none
  }
  body main dialog.sp-page #panel .sp-month-grid button:nth-child(7n),.sp-month-grid>.sp-blank:nth-child(7n){border-right:0}
  body main dialog.sp-page #panel .sp-month-grid button[aria-current=date]{
@@ -2396,7 +2411,12 @@ function installWorkspace(rooms,footer,toggle,createButton){
  .sp-calendar #calStatus{font:13px/1.5 system-ui;overflow-wrap:anywhere}
  body main dialog.sp-page #panel .sp-calendar [hidden]{display:none}
  @media(max-width:1050px){
-  body main dialog.sp-page #panel .sp-calendar{grid-template-columns:100%;max-width:660px}
+  body main dialog.sp-page[open]:has(.sp-calendar){
+  background:linear-gradient(128deg,#b7fff916,transparent 42%,#70daca09),#091b2196;
+  backdrop-filter:blur(20px) saturate(135%);box-shadow:inset 0 1px #ffffff26,inset 1px 0 #ffffff12
+ }
+ body.sp-light main dialog.sp-page[open]:has(.sp-calendar){background:linear-gradient(128deg,#ffffffc4,#efffffa3)}
+ body main dialog.sp-page #panel .sp-calendar{grid-template-columns:100%;max-width:660px}
   body main dialog.sp-page #panel .sp-month-grid button,.sp-month-grid>.sp-blank{aspect-ratio:1;min-height:42px;font-size:14px}
   .sp-cal-events{padding:12px}
  }
