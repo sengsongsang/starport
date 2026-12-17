@@ -74,6 +74,12 @@ export async function openLedger(panel,credential){
   .period button{padding:7px}
   .dates{grid-template-columns:repeat(3,1fr)}
  }
+ :host-context(.sp-light){color:#193e3a;color-scheme:light}
+ :host-context(.sp-light) :is(button,select,input,.calendar,.chart,.center,.bar,form,article){color-scheme:light;background:#eff7f6;border-color:#193e3a33;color:#193e3a}
+ :host-context(.sp-light) :is(button[aria-pressed=true],button.primary,button:hover){background:#006c5c;color:white}
+ :host-context(.sp-light) :is(p,small,strong,em,.center b,.rows h4){color:#076459}
+ :host-context(.sp-light) svg{stroke:currentColor}
+ :host-context(.sp-light) :is(.danger,article .line button:last-child){color:#9a2727;background:#ffebea}
  </style><nav></nav><p role="status"></p><main></main><footer></footer>`
  const get=s=>root.querySelector(s)
  const message=get('p'),main=get('main')

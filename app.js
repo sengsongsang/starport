@@ -73,8 +73,13 @@ function createClock(){
   </svg>
   <div role="timer" aria-label="서울 현재 시간"></div>`
  const digits=card.lastElementChild
+ const date=document.createElement('div')
+ date.className='sp-date'
+ card.append(date)
+ const calendar=new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Seoul'})
  const hands=card.querySelectorAll('[data-hand]')
  updateDial=stamp=>{
+  if(!date.textContent||stamp.endsWith(':00'))date.textContent=calendar.format(new Date())
   const [h,m,sec]=stamp.split(':').map(Number)
   digits.textContent=(h<12?'AM ':'PM ')+String(h%12||12).padStart(2,'0')+stamp.slice(2)
   const angles=[h%12*30+m/2+sec/120,m*6+sec/10,sec*6]
@@ -834,7 +839,7 @@ async function openSecurity(){
  panel.append(host)
  dlg.addEventListener('sp-leave',()=>host.remove(),{once:true})
  try{
-  const {securityCenter}=await import('./security.mjs?v=3')
+  const {securityCenter}=await import('./security.mjs?v=4')
   if(!host.isConnected)return
   securityCenter(host,async(payload,password)=>{
    if(syncOrigin!==officialSyncOrigin||!syncSecret)throw Object.assign(new Error(),{status:403})
@@ -858,7 +863,7 @@ function openFinance(direct=false){
   const mount=document.createElement('div')
   container.replaceChildren(mount)
   try{
-   const {openLedger}=await import('./finance.mjs?v=5')
+   const {openLedger}=await import('./finance.mjs?v=6')
    if(mount.isConnected)await openLedger(mount,()=>syncOrigin===officialSyncOrigin?syncSecret:'')
   }catch{container.textContent='금융 화면을 불러올 수 없습니다.'}
  }
@@ -1090,17 +1095,9 @@ function installWorkDashboard(){
  .sp-wall{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at 75% 6%,#365850,transparent 55%),linear-gradient(135deg,#233337,#10171b);background-size:cover;background-position:center}
  .sp-wall::after{content:'';position:absolute;inset:0;background:#07121350}
  body.starport-glass main{background:transparent}
- aside.starport-sidebar footer button.sp-switch{
-  display:flex;align-items:center;gap:7px;width:100%;box-sizing:border-box;text-align:left;
- }
- .starport-sidebar .sp-switch .sp-switch-mark{
-  position:static;display:flex;align-items:center;flex:0 0 30px;height:17px;
-  box-sizing:border-box;margin:0 0 0 auto;padding:3px;border-radius:12px;background:#6b7780;
- }
- .sp-switch .sp-switch-mark::before{
+ body dialog.sp-picker .sp-switch .sp-switch-mark::before{display:block;position:static;
   content:'';width:11px;height:11px;background:#fff;border-radius:50%;transition:transform .18s;
  }
- .starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:#248c70}
  .sp-switch[aria-checked=true] .sp-switch-mark::before{transform:translateX(13px)}
  .sp-dashboard[hidden],#handoff,#launch,#example{display:none!important}
  @media(max-width:768px){
@@ -1260,8 +1257,23 @@ function installWorkDashboard(){
    panel.textContent='이 메뉴의 기능은 아직 연결되지 않았어요.'
   })
   button.className='sp-route'
+  if(name==='금융')button.id='sp-finance-link'
   $('#archive').before(button)
  }
+ const quick=document.createElement('div')
+ quick.className='sp-quick'
+ quick.innerHTML='<b>바로가기</b>'
+ for(const [name,target,path] of [
+  ['캘린더',$('#calendar'),'M3 5h18v16H3z M3 10h18M7 3v4M17 3v4M8 15h3'],
+  ['금융',$('#sp-finance-link'),'M20 7H4a2 2 0 0 1 0-4h14v4M2 5v14a2 2 0 0 0 2 2h16V7M20 12h-6v4h6'],
+  ['피드',$('#historyBtn'),'M4 5h16M4 12h16M4 19h10'],
+  ['아카이브',$('#archive'),'M3 4h18v5H3zM5 9v11h14V9M10 13h4']
+ ]){
+  const button=createButton(name,()=>target.click())
+  button.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>')
+  quick.append(button)
+ }
+ dashboard.append(quick)
  const studio=installStudio(heading,grid,footer,createButton,mountWallpaper)
  installWorkspace(roomsSection,footer,toggle,createButton)
  try{setMode(localStorage.getItem('starport-dashboard-mode')==='1')}catch{setMode(false)}
@@ -1365,7 +1377,6 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  }
  body aside.starport-sidebar button{font:500 var(--sp-sideSize) var(--sp-font);border-radius:var(--sp-round);color:var(--sp-ink)}
  body aside.starport-sidebar button.sidebar-selected{background:linear-gradient(115deg,#fff,#ced8db);color:#10161a}
- body aside.starport-sidebar .sp-switch[aria-checked=true] .sp-switch-mark{background:var(--sp-accent)}
  aside.starport-sidebar .sp-studio-menu{display:flex;align-items:center;gap:8px}
  aside.starport-sidebar .sp-studio-menu svg{width:17px;flex:none}
  @media(min-width:1000px){
@@ -1561,6 +1572,9 @@ function installStudio(heading,grid,footer,createButton,mountWallpaper){
  output{font-size:12px;color:#b4c8cb;min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
  p{margin:0;color:#bcd1d0;font-size:12px}
  @media(max-width:700px){:host{inset:auto 5px 5px;width:auto;height:50dvh}article{padding:10px;gap:6px}button,select{padding:6px}}
+ :host-context(.sp-light){color-scheme:light;color:#163a37}
+ :host-context(.sp-light) :is(article,button,select,option){background:#f6fffd;border-color:#24524b38}
+ :host-context(.sp-light) :is(summary,output,p){color:#116459}
  </style>
  <article role="dialog" aria-label="STARPORT Studio">
  <header>STARPORT Studio<button id="close" aria-label="취소하고 닫기">✕</button></header>
@@ -1717,10 +1731,22 @@ function installWorkspace(rooms,footer,toggle,createButton){
  motionSwitch.setAttribute('role','switch')
  motionSwitch.setAttribute('aria-checked',String(animatePages))
  motionSwitch.append(toggle.querySelector('.sp-switch-mark').cloneNode(true))
- picker.append(title,studio,toggle,motionSwitch,hub,connections)
+ const themeKey='starport-theme'
+ const theme=createButton('라이트 모드',()=>{
+  const light=document.body.classList.toggle('sp-light')
+  theme.setAttribute('aria-checked',String(light))
+  try{localStorage.setItem(themeKey,light?'light':'dark')}catch{}
+ })
+ try{document.body.classList.toggle('sp-light',localStorage.getItem(themeKey)==='light')}catch{}
+ theme.className='sp-switch'
+ theme.setAttribute('role','switch')
+ theme.setAttribute('aria-description','끄면 다크 모드로 전환합니다')
+ theme.setAttribute('aria-checked',String(document.body.classList.contains('sp-light')))
+ theme.append(toggle.querySelector('.sp-switch-mark').cloneNode(true))
+ picker.append(title,studio,toggle,theme,motionSwitch,hub,connections)
  document.body.append(picker)
  picker.addEventListener('click',event=>{
-  if(motionSwitch.contains(event.target))return
+  if(motionSwitch.contains(event.target)||theme.contains(event.target))return
   if(event.target===picker||event.target.closest('button'))picker.close()
  },true)
  const settings=createButton('⚙　설정',()=>{
@@ -1751,8 +1777,9 @@ function installWorkspace(rooms,footer,toggle,createButton){
  body dialog.sp-picker button{display:flex;align-items:center;gap:10px;width:100%;padding:13px;border:1px solid #c6f9ed20;border-radius:12px;color:#edf8f6;background:#ffffff08;font:500 15px system-ui;cursor:pointer}
  body dialog.sp-picker button:hover{background:#68fbd419;color:#86fadb}
  body dialog.sp-picker h2 button{width:32px;height:32px;justify-content:center;background:none;border:0;font-size:21px}
- .sp-picker .sp-switch-mark{margin-left:auto;background:#607070;border-radius:12px;padding:3px;width:30px;box-sizing:border-box;display:flex}
- .sp-picker [aria-checked=true] .sp-switch-mark{background:#248c70}
+ body dialog.sp-picker button.sp-switch{display:flex;justify-content:space-between;text-align:left}
+ body dialog.sp-picker button.sp-switch>.sp-switch-mark{all:unset;position:static;flex:0 0 30px;height:17px;margin-left:auto;background:#607070;border-radius:12px;padding:3px;width:30px;box-sizing:border-box;display:flex}
+ body dialog.sp-picker button.sp-switch[aria-checked=true]>.sp-switch-mark{background:#248c70}
  body:has(dialog.sp-page[open]) :is(.sp-dashboard,.sp-rooms){visibility:hidden!important;pointer-events:none}
  @media(max-width:768px){body:has(dialog.sp-page[open]) :is(.sp-dashboard,.sp-rooms){display:none!important}}
  body main dialog.sp-page[open]{
@@ -1773,6 +1800,72 @@ function installWorkspace(rooms,footer,toggle,createButton){
   body main dialog.sp-page[open]{height:calc(100dvh - 90px);flex:auto}
   body main dialog.sp-page #panel{padding-bottom:85px}
   body main dialog.sp-page #closeBtn{display:grid}
+ }
+ .sp-quick,.sp-card-grid .sp-clock>.sp-date{display:none}
+ body.sp-light{
+  --sp-ink:#172f35!important;--sp-accent:#006c5c!important;--sp-dark:white!important;
+  --surface:#f9fffeeb;--edge:#21463e26;--muted:#435e64;
+  color-scheme:light;color:var(--sp-ink);background:#e7f0f1
+ }
+ body.sp-light .sp-wall{background:radial-gradient(ellipse at 18% 0,#c3f5e7,transparent 55%),linear-gradient(140deg,#eef5fa,#dfebf1);filter:none}
+ body.sp-light .sp-wall::after{background:#f4faff66}
+ body.sp-light main,body.sp-light .sp-office-bar{background:transparent;color:var(--sp-ink)}
+ body.sp-light aside.starport-sidebar,body.sp-light .sp-composer:has(#query),body.sp-light dialog,
+ body.sp-light main dialog.sp-page[open],body.sp-light.sp-on .sp-card-grid button.sp-card:nth-child(n),
+ body.sp-light .sp-quick button,body.sp-light #sp-choices{
+  color-scheme:light;color:var(--sp-ink);background:var(--surface);border-color:var(--edge);
+  box-shadow:inset 0 1px white,0 5px 16px #1439360c
+ }
+ body.sp-light .sp-composer:has(#query){background:#f9fffecc}
+ body.sp-light :is(#query,#target,#menu,#sp-choices button,.sp-wordmark,.sp-mail-actions,.sp-mail-actions strong),
+ body.sp-light aside.starport-sidebar button:is(.sidebar-selected,:hover){color:var(--sp-ink)}
+ body.sp-light #query::placeholder{color:var(--muted)}
+ body.sp-light aside.starport-sidebar button.sidebar-selected{background:#abead959}
+ body.sp-light dialog :is(h2,p,label,small,#closeBtn,#month),body.sp-light dialog #panel :is(label,p,a,output),
+ body.sp-light dialog #panel #sp-inbox>a,body.sp-light dialog #panel #sp-inbox>a :is(span,small){color:#193a3c}
+ body.sp-light dialog :is(button,input,select,textarea),body.sp-light dialog #panel :is(input,select,textarea,button,.sp-mail-stats>div),
+ body.sp-light .sp-card-grid button.sp-card>i{background:#e4f2ef;color:#174541;border-color:var(--edge)}
+ body.sp-light dialog button:not(.sp-switch):hover,body.sp-light dialog #panel :is(button:hover,.go,button[aria-pressed=true]),
+ body.sp-light dialog.sp-finance h2 button[aria-pressed=true]{background:#006c5c;color:white}
+ body.sp-light dialog #panel .sp-mail-stats #unread{color:#006c5c}
+ body.sp-light .sp-card-grid .sp-clock{color:white}
+ body.sp-light .sp-clock :is(small,svg){color:#98ffe3}
+ @media(max-width:768px){
+  body.sp-on::after{display:none}
+  body.sp-on .sp-dashboard{margin:8px auto 0;max-width:590px;box-sizing:border-box;padding:0 4px 100px;overflow-y:auto;max-height:calc(100dvh - 76px)}
+  .sp-dashboard .sp-top{margin:0 0 15px}
+  .sp-dashboard .sp-top h1{font-size:clamp(23px,7cqw,31px)}
+  .sp-dashboard .sp-top small{font-size:9px;margin-bottom:4px}
+  .sp-dashboard .sp-card-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  body.sp-on .sp-dashboard .sp-card-grid .sp-clock{
+   width:100%;grid-column:1/-1;display:grid;grid-template-columns:1fr 39%;grid-template-rows:1fr auto 1fr;
+   text-align:left;padding:18px 5%;border-radius:24px;min-height:160px;gap:4px;color:white;
+   background:radial-gradient(ellipse at 68% 105%,#e46a9fa6,transparent 49%),radial-gradient(ellipse at 91% 4%,#86ded9,transparent 60%),linear-gradient(145deg,#24625e,#172432 85%);
+   box-shadow:inset 0 1px #fff5,0 10px 22px #03122124
+  }
+  .sp-dashboard .sp-clock>svg{grid-area:1/2/4/3;width:min(100%,136px);justify-self:end;color:#abffec}
+  .sp-dashboard .sp-clock>small{align-self:end;color:#bbfff1}
+  .sp-dashboard .sp-clock>[role=timer]{font-size:clamp(14px,5.6cqw,27px);letter-spacing:-.05em}
+  .sp-dashboard .sp-clock>.sp-date{display:block;align-self:start;font:500 13px system-ui;color:#e6fbfc}
+  body.sp-on .sp-dashboard .sp-card-grid button.sp-card:nth-child(n){
+   grid-column:span 2;grid-template-rows:auto auto;gap:10px;align-content:center;
+   min-height:90px;padding:12px 4cqw;border-radius:17px;box-shadow:inset 0 1px #ffffff17;
+   color:var(--sp-ink);background:var(--surface,#172126b8);border-color:var(--edge,#ffffff19)
+  }
+  body.sp-on .sp-dashboard .sp-card-grid button.sp-card:nth-of-type(n+4){grid-column:span 3}
+  .sp-dashboard .sp-card-grid button.sp-card>strong{font-size:clamp(12px,3.7cqw,16px);margin:0}
+  .sp-dashboard .sp-card-grid button.sp-card>span{display:none}
+  .sp-dashboard .sp-card-grid button.sp-card>svg{right:10px;top:12px;width:14px;opacity:.55}
+  .sp-dashboard .sp-card-grid button.sp-card>i{color:var(--sp-accent);background:none;border:0;width:auto;height:24px}
+  .sp-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:20px}
+  .sp-quick>b{grid-column:1/-1;font-size:15px;letter-spacing:-.03em}
+  .sp-quick button{display:grid;justify-items:center;align-content:center;gap:8px;min-width:0;min-height:80px;margin:0;padding:6px 0;
+   background:#172126b8;color:inherit;font:500 12px system-ui;border:1px solid #ffffff16;border-radius:16px}
+  .sp-quick svg{box-sizing:content-box;padding:8px;background:#4eeac724;color:var(--sp-accent);border-radius:50%}
+  .sp-quick button:nth-of-type(2) svg{background:#ff83ac2b;color:#ff92bc}
+  .sp-quick button:nth-of-type(3) svg{background:#83baff2b;color:#9fcfff}
+  .sp-quick button:nth-of-type(4) svg{background:#ffc5772b;color:#ffd099}
+  body.sp-light .sp-quick svg{color:#254b50}
  }
  `
  document.head.append(style)
@@ -1830,7 +1923,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
  document.head.append(motion)
  function mark(prefix){
   const cards=dlg.matches('.sp-page[open]')?[dlg.querySelector('h2'),...panel.children]:
-   document.querySelectorAll('.sp-top,.sp-card-grid>.sp-card,.sp-rooms>button')
+   document.querySelectorAll('.sp-top,.sp-card-grid>.sp-card,.sp-quick button,.sp-rooms>button')
   let i=0
   for(const card of cards){
    if(!card.getClientRects().length||getComputedStyle(card).visibility==='hidden')continue

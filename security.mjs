@@ -23,6 +23,12 @@ export function securityCenter(host,request,settings,logout){
  .danger:hover{background:#ffbeb6;color:#381410}
  [role=status]:empty{display:none}
  @media(max-width:500px){.item{flex-wrap:wrap;gap:4px}.bar{padding:12px}strong{font-size:17px}button{padding:8px}}
+ :host-context(.sp-light){color:#193e3a;color-scheme:light}
+ :host-context(.sp-light) :is(button,select,input,.calendar,.chart,.center,.bar,form,article){color-scheme:light;background:#eff7f6;border-color:#193e3a33;color:#193e3a}
+ :host-context(.sp-light) :is(button[aria-pressed=true],button.primary,button:hover){background:#006c5c;color:white}
+ :host-context(.sp-light) :is(p,small,strong,em,.center b,.rows h4){color:#076459}
+ :host-context(.sp-light) svg{stroke:currentColor}
+ :host-context(.sp-light) :is(.danger,article .line button:last-child){color:#9a2727;background:#ffebea}
  </style>
  <div id="passkey"></div>
  <div class="bar"><div><strong>동기화 보안</strong><small>Google · 가계부</small></div><button id="reload">새로고침</button></div>
