@@ -73,12 +73,21 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord,serv
  <label>제목<input name="title" required maxlength="160" placeholder="곡 이름"></label>
  <div class="song-pair"><div>별점<div class="song-stars" role="group" aria-label="별점"></div></div>
  <label>BPM<input name="bpm" type="number" min="1" max="999" step="0.01" placeholder="120"></label></div>
- <label>메모<textarea name="memo" rows="6" placeholder="곡의 아이디어, 편곡 방향, 수정할 부분…"></textarea></label>
  <div class="song-player">
- <div class="song-top"><button name="drive" type="button">Drive에서 선택</button><button name="pick" type="button">기기 파일 선택</button></div>
  <input name="file" type="file" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg" hidden>
- <div class="song-choices"></div><div class="song-track"></div><div class="song-transport"><button type="button" aria-label="재생" name="playTrack">▶︎</button><div class="song-seek"><input type="range" name="seek" aria-label="재생 위치" value="0" min="0" step="0.1"><small></small></div><audio preload="metadata"></audio></div>
- <button name="detach" type="button">첨부 해제</button></div>
+ <div class="song-transport">
+ <button type="button" aria-label="재생" name="playTrack" class="song-play"></button>
+ <div class="song-seek"><div class="song-caption"><div class="song-track"></div><small></small></div>
+ <input type="range" name="seek" aria-label="재생 위치" value="0" min="0" step="0.1"></div>
+ <audio preload="metadata"></audio>
+ <button type="button" name="attach" title="음악 파일 선택" aria-label="음악 파일 선택" aria-expanded="false">
+ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11 11 20a6 6 0 0 1-8-9l9-9a4.3 4.3 0 0 1 6 6l-9 9a2.1 2.1 0 0 1-3-3l8-8"/></svg></button>
+ <button name="detach" type="button" title="첨부 해제" aria-label="첨부 해제">
+ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6M6 12l-2 2a4.3 4.3 0 0 0 6 6l2-2m0-12 2-2a4.3 4.3 0 0 1 6 6l-2 2M4 4l3 3m10 10 3 3"/></svg></button>
+ </div>
+ <div class="song-sources" hidden><button name="drive" type="button">Drive에서 선택</button><button name="pick" type="button">기기 파일 선택</button></div>
+ <div class="song-choices"></div></div>
+ <label class="song-note">메모<textarea name="memo" rows="10" placeholder="곡의 아이디어, 편곡 방향, 수정할 부분…"></textarea></label>
  <div class="song-error" role="status"></div>
  <div class="song-end"><button name="remove" type="button">삭제</button><button type="submit" name="save">저장</button></div>
  </form></div>`
@@ -286,10 +295,12 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord,serv
  }
  function track(name,blob){
   unload()
-  find('.song-track').textContent=name||'음악 파일을 선택하면 여기서 재생할 수 있어요.'
+  const caption=find('.song-track')
+  caption.textContent=name||''
+  caption.title=name||''
   f.detach.hidden=!name
   f.playTrack.disabled=!blob
-  f.playTrack.textContent='▶︎'
+  f.playTrack.dataset.state='ready'
   f.playTrack.setAttribute('aria-label','재생')
   if(blob)audio.src=URL.createObjectURL(blob)
  }
@@ -310,15 +321,25 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord,serv
   if(!audio.paused)return audio.pause()
   try{await audio.play()}catch{if(session)message.textContent='파일 재생을 시작할 수 없습니다.'}
  }
- audio.onplay=()=>{f.playTrack.textContent='Ⅱ';f.playTrack.setAttribute('aria-label','일시 정지')}
- audio.onpause=()=>{f.playTrack.textContent='▶︎';f.playTrack.setAttribute('aria-label','재생')}
+ audio.onplay=()=>{f.playTrack.dataset.state='playing';f.playTrack.setAttribute('aria-label','일시 정지')}
+ audio.onpause=()=>{f.playTrack.dataset.state='ready';f.playTrack.setAttribute('aria-label','재생')}
  audio.onerror=()=>{if(audio.hasAttribute('src'))message.textContent='이 브라우저에서 재생할 수 없는 파일입니다.'}
- f.pick.onclick=()=>f.file.click()
+ const sources=find('.song-sources')
+ function toggleSources(open){
+  sources.hidden=!open
+  f.attach.setAttribute('aria-expanded',String(open))
+  choices.replaceChildren()
+ }
+ f.attach.onclick=()=>{
+  if(!cloud)return f.file.click()
+  toggleSources(sources.hidden)
+ }
+ f.pick.onclick=()=>{toggleSources(false);f.file.click()}
  f.file.onchange=()=>{
   const file=f.file.files[0]
   if(!file)return
   session.request++
-  choices.replaceChildren()
+  toggleSources(false)
   session.link=null
   session.file=file
   session.dirty=true
@@ -328,11 +349,12 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord,serv
  }
  f.detach.onclick=()=>{
   session.request++
-  choices.replaceChildren()
+  toggleSources(false)
   session.link=null
   session.file=null
   session.dirty=true
   f.file.value=''
+  message.textContent=''
   track('')
  }
  f.drive.hidden=!cloud
@@ -374,7 +396,7 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord,serv
     f.file.value=''
     session.link=fileRef(file,email)
     session.dirty=true
-    choices.replaceChildren()
+    toggleSources(false)
     track(file.name)
     f.playTrack.disabled=false
     message.textContent='저장하면 선택한 Drive 원본에 연결됩니다.'
@@ -408,7 +430,7 @@ export async function mountSongs(host,bar,signal,{db,record,seal,openRecord,serv
   message.textContent=''
   editor.hidden=shade.hidden=false
   editor.scrollTop=0
-  choices.replaceChildren()
+  toggleSources(false)
   sync.inert=list.inert=add.disabled=true
   find('strong').textContent=song?'곡 메모 편집':'새 곡 메모'
   f.title.value=song?.title||''

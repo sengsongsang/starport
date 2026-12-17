@@ -659,7 +659,7 @@ body #panel .songbook .song-inline input[type=range]{
 body main dialog.sp-page #panel .songbook .song-empty{width:100%;padding:clamp(36px,12vh,120px) 0;border:1px dashed #84dfc774;color:var(--sp-accent)}
 .songbook .song-shade,.songbook .song-editor{position:absolute;inset:0;z-index:5;background:#010a0e55}
 .songbook .song-editor{
- left:auto;width:min(460px,100%);padding:clamp(16px,2.3vw,30px);overflow:auto;
+ left:auto;width:min(580px,100%);padding:clamp(16px,2.3vw,30px);overflow:auto;
  border-left:1px solid var(--line);box-shadow:-18px 0 48px #03161740;
  background:linear-gradient(145deg,#264340ec,#111e23f7 54%);backdrop-filter:blur(26px)
 }
@@ -669,33 +669,47 @@ body.sp-light .songbook .song-editor{background:linear-gradient(145deg,#ecfffbf5
  @keyframes song-in{from{opacity:0;transform:translateX(100%)}}
 }
 body #panel .songbook form{
- display:flex;flex-direction:column;position:static;gap:18px;margin:0;
+ display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+ position:static;gap:16px;margin:0;max-width:none;text-align:left;
  width:100%;height:auto;min-height:100%;padding:0;border:none;box-shadow:none;background:none;color:inherit
 }
+body #panel .songbook .song-editor form>*{width:100%;max-width:none;min-width:0;align-self:stretch;flex-shrink:0}
 .songbook .song-top,.songbook .song-end,.songbook .song-pair,.songbook .song-stars{
  display:flex;align-items:center;justify-content:space-between;gap:8px
 }
 .songbook .song-top strong{font-size:20px}
-.songbook .song-pair label{width:33%}
 body #panel .songbook label{display:block;margin:0;color:inherit;font:inherit}
 body #panel .songbook :is(input,textarea){
  display:block;position:static;font:16px/1.5 system-ui;border:1px solid var(--line);border-radius:12px;
  margin:6px 0 0;padding:10px 12px;width:100%;height:auto;min-width:0;background:#809f9f13;color:inherit
 }
-body #panel .songbook textarea{min-height:130px;resize:vertical;max-height:45vh}
+body #panel .songbook .song-editor form>label.song-note{display:flex;flex-direction:column;flex:1 0 auto}
+body #panel .songbook .song-note textarea{flex:1 0 auto;min-height:clamp(180px,27dvh,360px);width:100%;max-width:none;max-height:none;resize:vertical;line-height:1.65}
+body #panel .songbook .song-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(82px,32%);gap:12px}
+body #panel .songbook .song-pair label{width:100%}
+.songbook .song-stars{justify-content:flex-start}
 .songbook .song-stars{gap:0;margin-top:6px}
 body main dialog.sp-page #panel .songbook .song-stars button{
  width:clamp(28px,8vw,36px);height:46px;padding:0;border:0;background:none;color:var(--sp-accent);font:26px/1 system-ui
 }
-.songbook .song-player{border:1px solid var(--line);background:#77caba0c;border-radius:18px;padding:14px}
-.songbook .song-player strong{font-size:14px}
-.songbook .song-track{margin:12px 0;font-size:13px;overflow-wrap:anywhere}
-.song-transport{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.songbook .song-player{border:1px solid var(--line);background:#77caba0c;border-radius:15px;padding:8px 10px}
+.song-transport,.song-caption,.song-sources{display:flex;align-items:center;gap:8px;min-width:0}
+.song-sources{margin-top:8px}
 .songbook .song-seek{min-width:0;flex:1}
-body #panel .songbook .song-seek input{height:20px;padding:0;cursor:pointer;accent-color:var(--sp-accent);margin:0}
-.songbook .song-seek small{margin:0;text-align:right;font:12px monospace}
-body main dialog.sp-page #panel .songbook button[name=playTrack]{
- flex:none;border-radius:50%;width:42px;height:42px;padding:0;color:var(--sp-accent);background:#47e7bd18
+.songbook .song-track{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:13px;line-height:18px}
+body #panel .songbook .song-seek input{appearance:auto;height:16px;padding:0;cursor:pointer;accent-color:var(--sp-accent);margin:0;background:none;border:0}
+.songbook .song-seek small{margin:0;font:11px monospace;white-space:nowrap}
+body main dialog.sp-page #panel .songbook .song-transport button{
+ flex:none;border-radius:50%;width:34px;height:34px;padding:0;color:inherit;border:0;background:transparent
+}
+body main dialog.sp-page #panel .songbook .song-transport button:is(:hover,:focus-visible,[aria-expanded=true],[name=playTrack]){
+ color:var(--sp-accent);background:#47e7bd20
+}
+body #panel .song-transport button svg{position:static;width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+@media(max-width:480px){
+ .song-transport{gap:3px}
+ .songbook .song-seek small{font-size:10px}
+ .songbook .song-player{padding:7px 5px}
 }
 .songbook button:disabled{opacity:.48}
 body:has(.song-editor:not([hidden])) :is(#sp-actions,#sp-prompt){display:none!important}
@@ -704,7 +718,7 @@ body:has(.song-editor:not([hidden])) :is(#sp-actions,#sp-prompt){display:none!im
 body.sp-light .songbook .song-end{background:#effff9ef}
 @media(max-height:850px){
  body #panel .songbook form{gap:12px}
- body #panel .songbook textarea{height:16vh;min-height:94px}
+ body #panel .songbook .song-note textarea{height:25dvh;min-height:160px}
  .songbook .song-editor{padding:16px}
 }
 .songbook .song-error:empty{display:none}
