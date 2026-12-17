@@ -151,6 +151,7 @@ function show(title,page=false){
  if(page)dlg.setAttribute('role','region')
  else {dlg.removeAttribute('role');dlg.removeAttribute('aria-label')}
  side.classList.remove('open')
+ dlg.querySelector('#sp-connect-all')?.remove()
  dlg.classList.remove('sp-finance')
  dlg.style.removeProperty('translate')
  dlg.querySelector('h2').textContent=title
@@ -183,9 +184,21 @@ function setupDialogs(){
   border:1px solid #d6ede935;border-radius:22px;box-shadow:inset 0 1px #ffffff17,0 24px 80px #0009;
   max-height:92dvh;overflow:auto;box-sizing:border-box
  }
- body dialog #panel .sp-connections{display:grid;gap:12px;min-width:0;width:100%}
+ body dialog[open]:has(.sp-connections){width:min(604px,94vw);padding:clamp(12px,3vw,22px)}
+ body dialog:has(.sp-connections) .sp-dialog-bar{gap:6px}
+ body dialog:has(.sp-connections) .sp-dialog-bar h2{font-size:clamp(16px,4vw,21px)}
+ body dialog .sp-dialog-bar #sp-connect-all,body dialog #panel .sp-connections button{
+  display:flex;align-items:center;justify-content:center;text-align:center;letter-spacing:normal
+ }
+ body dialog .sp-dialog-bar #sp-connect-all{
+  flex:none;margin:0;width:auto;min-height:36px;padding:6px 12px;font:600 13px system-ui;
+  background:#52e4be;color:#092824;border:0;border-radius:11px;white-space:nowrap;cursor:pointer
+ }
+ body dialog .sp-dialog-bar #sp-connect-all:disabled{opacity:.6;cursor:wait}
+ body dialog #panel .sp-connections{display:grid;gap:6px;min-width:0;width:100%;--action-width:clamp(72px,18vw,105px)}
+ body dialog #panel .sp-connections p{margin:6px 0 0;font:13px/1.5 system-ui}
  body dialog #panel .sp-connections>div{
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(48px,.39fr) minmax(74px,.61fr);
+  display:grid;grid-template-columns:minmax(0,1fr) repeat(2,var(--action-width));
   align-items:center;gap:8px;padding:10px 0;border-top:1px solid #8fa7a738
  }
  body dialog #panel .sp-connections a{grid-column:1;font:650 15px system-ui;text-decoration:none}
@@ -198,7 +211,7 @@ function setupDialogs(){
  body dialog #panel .sp-connections button:not(.unlink){background:#52e4be;color:#092824}
  body dialog #panel .sp-connections button:disabled{opacity:.48;cursor:default}
  @media(max-width:420px){
-  body dialog #panel .sp-connections>div{gap:6px;grid-template-columns:minmax(0,1fr) minmax(46px,.39fr) minmax(70px,.61fr)}
+  body dialog #panel .sp-connections>div{gap:5px;--action-width:clamp(64px,18vw,74px)}
   body dialog #panel .sp-connections input{padding-inline:6px}
  }
  body dialog #panel .sp-mail{min-width:0;width:100%;font:15px/1.5 system-ui}
@@ -771,12 +784,35 @@ function googleConnections(){
   }
  })
  const note=document.createElement('p')
- note.textContent=syncSecret?'Google 승인 후 인증 창을 닫으면 연결 상태가 갱신됩니다.':'현재 탭에서만 연결됩니다. 기기 간 동기화는 연결 설정에서 로그인하세요.'
- if(syncSecret){
-  const refresh=document.createElement('button')
-  refresh.textContent='연결 확인'
-  refresh.onclick=()=>restoreGoogle().catch(error=>{note.textContent=error.message})
-  group.append(refresh)
+ note.setAttribute('role','status')
+ note.textContent=syncSecret?'일괄 연결은 서버에 저장된 계정을 불러옵니다. 계정 변경은 각 줄에서 연결해 주세요.':'서버에 저장된 연결을 사용하려면 연결 설정에서 로그인하세요. 개별 연결은 현재 탭에만 적용됩니다.'
+ const bulk=document.createElement('button')
+ bulk.id='sp-connect-all'
+ bulk.type='button'
+ bulk.textContent='일괄 연결'
+ $('#closeBtn').before(bulk)
+ bulk.onclick=async()=>{
+  bulk.disabled=true
+  note.textContent='저장된 연결을 확인하고 있어요.'
+  try{
+   if(syncSecret)await restoreGoogle()
+   else await resumeDevice()
+   if(!syncSecret){
+    note.textContent='기억된 기기 인증을 확인할 수 없어요. 설정 → 연결 설정에서 동기화 서버에 로그인해 주세요.'
+    return
+   }
+   if(!group.isConnected)return
+   for(const input of group.querySelectorAll('input'))delete input.dataset.edited
+   summaryGoogle()
+   const missing=googleNames.filter((_,n)=>!accounts[n])
+   const failed=googleNames.filter((_,n)=>accounts[n]&&!verified[n+2])
+   note.textContent=[
+    missing.length?'저장된 연결 없음 · '+missing.join(', '):'',
+    failed.length?'연결 또는 Google 승인 확인 필요 · '+failed.join(', '):''
+   ].filter(Boolean).join(' / ')||'세 서비스 모두 연결을 확인했어요.'
+  }catch(error){
+   note.textContent=error.status===403?'기기 인증이 만료됐어요. 연결 설정에서 다시 로그인해 주세요.':'서버 연결을 확인할 수 없어요. 잠시 후 다시 시도해 주세요.'
+  }finally{bulk.disabled=false}
  }
  group.append(note)
  summaryGoogle()
