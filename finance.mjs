@@ -89,7 +89,7 @@ export async function openLedger(panel,credential){
  .fixed strong{font-size:19px;font-variant-numeric:tabular-nums}
  .fixed small{display:block;opacity:.8;font-size:12px;overflow-wrap:anywhere}
  .fixed button{min-height:32px;padding:5px 10px;font-size:13px}
- .fixed .list{max-height:clamp(270px,calc(100dvh - 365px),620px);overflow:auto;scrollbar-width:thin}
+ .fixed .list{max-height:650px;overflow:auto;scrollbar-width:thin}
  .fixed .item{border-top:1px solid #88aca538;padding:11px 0;gap:8px}
  .fixed .item div{flex:1;overflow-wrap:anywhere}
  .fixed .item b{font-weight:600;font-size:14px}
@@ -102,6 +102,36 @@ export async function openLedger(panel,credential){
  .fixed input,.fixed select{width:100%;min-height:36px;font-size:14px}
  @media(max-width:768px){.expenses{display:block;margin:0}.fixed{display:none}.expenses>form{margin:12px auto;max-width:580px}}
  @media(min-width:769px) and (max-width:1000px){.expenses{grid-template-columns:1fr 1fr;gap:10px}.fixed{padding:10px}.expenses form>label,.expenses .pair{grid-template-columns:4.4em 1fr;font-size:13px}}
+ .expenses{row-gap:16px;grid-template-rows:auto 1fr}
+ .fixed{grid-column:2;grid-row:1/3}
+ .fixed .item{display:grid;grid-template-columns:1fr auto auto;gap:5px 10px}
+ .share{grid-column:1/-1;display:flex;align-items:center;gap:10px}
+ .share i{flex:1;height:12px;border-radius:20px;background:#849eab30;box-shadow:inset 0 1px 3px #0002}
+ .share i::before{content:"";display:block;height:100%;width:var(--percent);border-radius:inherit;background:linear-gradient(95deg,var(--from),var(--to));box-shadow:inset 0 2px 2px #ffffff38}
+ .share output{font-size:12px;font-weight:650;color:var(--to);min-width:48px;text-align:right;font-variant-numeric:tabular-nums}
+ .utility{border:1px solid #a2ddd936;background:linear-gradient(145deg,#91ffeb0e,#071b1b21);border-radius:18px;padding:16px;--power:#47e5bf;--gas:#ffb663}
+ .utility header,.keys{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+ .utility h3{margin:0 auto 0 0}
+ .utility select{min-height:32px;font-size:13px;padding:4px 8px}
+ .keys,.utility small{font-size:12px}
+ .keys span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;background:var(--power)}
+ .keys span+span::before{background:var(--gas)}
+ .plot{position:relative;display:flex;margin:18px 0 28px 52px;height:154px;font-size:11px;font-variant-numeric:tabular-nums}
+ .tick{position:absolute;width:100%;border-top:1px dashed #869f9e44;pointer-events:none}
+ .tick span{position:absolute;right:calc(100% + 6px);transform:translateY(-50%);opacity:.8}
+ .tick.zero{border-top:1px solid #869f9e99}
+ .pair-bars{flex:1;position:relative;outline-offset:2px;border-radius:6px}
+ .pair-bars:is(:hover,:focus-visible){background:#8facb529}
+ .pair-bars i{position:absolute;left:12%;width:35%;border-radius:5px 5px 1px 1px;background:linear-gradient(var(--power),#14998e)}
+ .pair-bars i+i{left:53%;background:linear-gradient(var(--gas),#ed763b)}
+ .pair-bars i.recorded-zero{height:2px!important}
+ .pair-bars i.negative{transform:rotate(180deg)}
+ .pair-bars label{position:absolute;top:calc(100% + 4px);width:100%;text-align:center;white-space:nowrap;font-size:10px}
+ .utility small{display:block;opacity:.8;overflow-wrap:anywhere}
+ .bill-tip{position:absolute;z-index:3;pointer-events:none;top:4px;max-width:112%;padding:10px;border:1px solid #97e9d954;border-radius:12px;background:#102428f5;color:#eefaf8;box-shadow:0 8px 24px #0004;font-size:12px;white-space:pre-line;line-height:1.8}
+ :host-context(.sp-light) .share output{color:#19554e}
+ :host-context(.sp-light) .utility{--power:#0d937d;--gas:#da7421}
+ @media(max-width:768px){.utility{display:none}}
  </style><nav></nav><p role="status"></p><main></main><footer></footer>`
  const get=s=>root.querySelector(s)
  const message=get('p'),main=get('main')
@@ -291,6 +321,94 @@ export async function openLedger(panel,credential){
   row.append(label,node('b',won(x.amount)),more,actions)
   return row
  }
+ let billYear=today.slice(0,4)
+ function utilityCard(entries){
+  const card=node('section',''),head=node('header',''),picker=node('select','')
+  card.className='utility'
+  picker.setAttribute('aria-label','공과금 연도')
+  const years=new Set([billYear,today.slice(0,4),...entries.map(x=>x.date.slice(0,4))])
+  for(const y of [...years].sort().reverse())picker.add(new Option(y+'년',y))
+  picker.value=billYear
+  head.append(node('h3','공과금 비교'),picker)
+  const names=['전기사용료','도시가스'],keys=node('div',''),plot=node('div',''),note=node('small','')
+  keys.className='keys'
+  keys.append(...names.map(name=>node('span',name)))
+  plot.className='plot'
+  card.append(head,keys,plot,note)
+  // Leave ambiguous bills unassigned. A missing month differs from a recorded zero.
+  const totals=new Map(),unknown=new Map()
+  for(const x of entries){
+   const cat=x.category.replace(/\s/g,''),desc=x.description.replace(/\s/g,'')
+   const text=cat+' '+desc
+   const power=/전기(?:사용료|요금|료|세)|한국전력|한전/.test(text)||cat==='전기'||(cat==='공과금'&&desc==='전기')
+   const gas=/도시가스|가스(?:비|요금|료)/.test(text)||cat==='가스'||(cat==='공과금'&&desc==='가스')
+   const y=x.date.slice(0,4)
+   if(power===gas){
+    if(power||cat==='공과금')unknown.set(y,(unknown.get(y)||0)+1)
+    continue
+   }
+   const key=x.date.slice(0,7),values=totals.get(key)||[null,null],type=power?0:1
+   values[type]=(values[type]??0)+x.amount
+   totals.set(key,values)
+  }
+  function draw(){
+   billYear=picker.value
+   plot.replaceChildren()
+   const months=Array.from({length:12},(_,i)=>totals.get(billYear+'-'+String(i+1).padStart(2,'0'))||[null,null])
+   const amounts=months.flat().filter(x=>x!==null)
+   const max=Math.max(0,...amounts),min=Math.min(0,...amounts)
+   const raw=Math.max(1,(max-min)/4),unit=10**Math.floor(Math.log10(raw))
+   const step=Math.ceil(unit*[1,2,2.5,5,10].find(v=>unit*v>=raw))
+   const low=Math.floor(min/step)*step,high=Math.ceil(max/step)*step||(!low?step*4:0)
+   const scale=n=>100*n/(high-low)+'%'
+   for(let n=low;n<=high;n+=step){
+    const tick=node('div','')
+    tick.className='tick'+(n===0?' zero':'')
+    tick.style.bottom=scale(n-low)
+    tick.append(node('span',Math.abs(n)>=10000?n/10000+'만':n.toLocaleString('ko-KR')))
+    plot.append(tick)
+   }
+   const tip=node('div','')
+   tip.className='bill-tip'
+   tip.hidden=true
+   months.forEach((pair,i)=>{
+    const group=node('div','')
+    group.className='pair-bars'
+    group.tabIndex=0
+    const prev=i?months[i-1]:totals.get((Number(billYear)-1)+'-12')
+    const lines=[billYear+'년 '+(i+1)+'월']
+    pair.forEach((value,k)=>{
+     const bar=node('i','')
+     group.append(bar)
+     if(value===null){lines.push(names[k]+'  미입력');return}
+     bar.style.height=scale(Math.abs(value))
+     bar.style.bottom=scale(Math.min(value,0)-low)
+     if(value===0)bar.className='recorded-zero'
+     if(value<0)bar.className='negative'
+     const diff=value-(prev?.[k]??0)
+     const change=prev?.[k]==null?'전월 자료 없음':diff===0?'전월 동일':'전월 '+(diff>0?'+':'')+won(diff)
+     lines.push(names[k]+'  '+won(value)+' ('+change+')')
+    })
+    group.append(node('label',(i+1)+'월'))
+    group.setAttribute('aria-label',lines.join(', '))
+    group.onmouseenter=group.onfocus=()=>{
+     tip.textContent=lines.join('\n')
+     tip.hidden=false
+     tip.style.left=(i<6?'auto':'0')
+     tip.style.right=(i<6?'0':'auto')
+    }
+    group.onmouseleave=group.onblur=()=>{tip.hidden=true}
+    group.onkeydown=e=>{if(e.key==='Escape')tip.hidden=true}
+    plot.append(group)
+   })
+   plot.append(tip)
+   const missing=unknown.get(billYear)
+   note.textContent=(amounts.length?'월별 합계(원) · 막대에 마우스를 올리면 전월 대비 표시':'내역이 없습니다. 지출 내용에 전기요금 또는 도시가스를 적어 주세요.')+(missing?' · 구분 불가 '+missing+'건 제외':'')
+  }
+  picker.onchange=draw
+  draw()
+  return card
+ }
  function fixedCard(card){
   let current
   async function load(){
@@ -317,10 +435,20 @@ export async function openLedger(panel,credential){
     const more=button('⋮',()=>edit(index))
     more.setAttribute('aria-label',x.name+' 수정 및 삭제')
     row.append(info,node('span',x.amount===null?'미정':won(x.amount)),more)
+    const share=node('div',''),track=node('i','')
+    share.className='share'
+    const ratio=total&&x.amount!==null?100*x.amount/total:0
+    const colors=[['#129f9e','#50edc1'],['#298de4','#69d9ff'],['#ee782b','#ffcc62'],['#dc4c74','#ffa3ab'],['#499959','#b7e875']]
+    const [from,to]=colors[index%colors.length]
+    share.style.setProperty('--from',from)
+    share.style.setProperty('--to',to)
+    share.style.setProperty('--percent',ratio+'%')
+    share.append(track,node('output',x.amount===null||!total?'—':ratio.toFixed(1)+'%'))
+    row.append(share)
     rows.append(row)
    }
    if(!current.data.length)rows.append(node('p','등록한 고정비가 없습니다.'))
-   card.replaceChildren(head,node('small','미정 금액 제외 · 지출 내역에 자동 등록되지 않습니다.'),rows)
+   card.replaceChildren(head,node('small','월 합계 기준 비중 · 미정 금액 제외 · 지출 자동 등록 안 함'),rows)
   }
   function edit(index){
    const old=current.data[index]
@@ -486,7 +614,7 @@ export async function openLedger(panel,credential){
     const layout=node('div',''),card=node('section','')
     layout.className='expenses'
     card.className='fixed'
-    layout.append(form,card)
+    layout.append(form,card,utilityCard(entries))
     main.append(layout)
     fixedCard(card)
    }
