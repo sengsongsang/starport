@@ -40,7 +40,15 @@ async function cryptKey(secret){
  if(!secret||secret.length<32)throw Error()
  return crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode(secret)),'AES-GCM',false,['encrypt','decrypt'])
 }
-const params=(iv,n)=>({name:'AES-GCM',iv,additionalData:enc.encode('moneybook-v1:'+n)})
+function validCost(x){
+ const date=v=>typeof v==='string'&&(!v||(/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v))
+ return x&&typeof x.name==='string'&&x.name.trim()&&x.name.length<=80&&
+  typeof x.memo==='string'&&x.memo.length<=240&&
+  (x.amount===null||(Number.isSafeInteger(x.amount)&&x.amount>=0&&x.amount<=999999999999))&&
+  typeof x.day==='string'&&/^(?:last|[1-9]|[12]\d|3[01])?$/.test(x.day)&&
+  date(x.start)&&date(x.end)&&(!x.start||!x.end||x.start<=x.end)
+}
+const params=(iv,n,fixed)=>({name:'AES-GCM',iv,additionalData:enc.encode((fixed?'fixed-v1:':'moneybook-v1:')+n)})
 export default {async fetch(request,env){
  if(request.headers.get('origin')!==site)return reply(403)
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers})
@@ -57,18 +65,23 @@ export default {async fetch(request,env){
   if(raw.length>5000000)return reply(413)
   let req
   try{req=JSON.parse(raw)}catch{return reply(400)}
-  const key=await cryptKey(env.FINANCE_KEY)
+  const fixed=req.action==='fixedRead'||req.action==='fixedSave'
+  const table=fixed?'fixed_costs':'moneybook'
+  const key=await cryptKey(fixed?env.FIXED_KEY:env.FINANCE_KEY)
   const db=env.FINANCE
-  const row=await db.prepare('SELECT revision,ciphertext FROM moneybook WHERE id=1').first()
+  const row=await db.prepare(`SELECT revision,ciphertext FROM ${table} WHERE id=1`).first()
   const revision=row?.revision||0
-  let data={entries:[],categories:[]}
+  let data=fixed?[]:{entries:[],categories:[]}
   if(row){
    const bytes=new Uint8Array(row.ciphertext)
-   data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt(params(bytes.slice(0,12),revision),key,bytes.slice(12))))
+   data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt(params(bytes.slice(0,12),revision,fixed),key,bytes.slice(12))))
   }
-  if(req.action==='read')return reply(200,{revision,data})
+  if(req.action==='read'||req.action==='fixedRead')return reply(200,{revision,data})
   if(req.revision!==revision)return reply(409)
-  if(req.action==='import'){
+  if(fixed){
+   if(!Array.isArray(req.data)||req.data.length>500||!req.data.every(validCost))return reply(422)
+   data=req.data
+  }else if(req.action==='import'){
    if(row)return reply(409)
    try{data=await verifyBackup(req.backup)}catch{return reply(422)}
   }else if(req.action==='edit'||req.action==='delete'){
@@ -88,13 +101,13 @@ export default {async fetch(request,env){
   const bytes=enc.encode(JSON.stringify(data))
   if(bytes.length>900000)return reply(413)
   const iv=crypto.getRandomValues(new Uint8Array(12))
-  const cipher=await crypto.subtle.encrypt(params(iv,revision+1),key,bytes)
+  const cipher=await crypto.subtle.encrypt(params(iv,revision+1,fixed),key,bytes)
   const packed=new Uint8Array(12+cipher.byteLength)
   packed.set(iv)
   packed.set(new Uint8Array(cipher),12)
   const result=revision?
-   await db.prepare('UPDATE moneybook SET previous=ciphertext,ciphertext=?,revision=revision+1 WHERE id=1 AND revision=?').bind(packed.buffer,revision).run():
-   await db.prepare('INSERT OR IGNORE INTO moneybook(id,revision,ciphertext) VALUES(1,1,?)').bind(packed.buffer).run()
+   await db.prepare(`UPDATE ${table} SET previous=ciphertext,ciphertext=?,revision=revision+1 WHERE id=1 AND revision=?`).bind(packed.buffer,revision).run():
+   await db.prepare(`INSERT OR IGNORE INTO ${table}(id,revision,ciphertext) VALUES(1,1,?)`).bind(packed.buffer).run()
   return result.meta.changes===1?reply(200,{revision:revision+1,data}):reply(409)
  }catch{return reply(503)}
 }}

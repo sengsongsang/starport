@@ -80,6 +80,28 @@ export async function openLedger(panel,credential){
  :host-context(.sp-light) :is(p,small,strong,em,.center b,.rows h4){color:#076459}
  :host-context(.sp-light) svg{stroke:currentColor}
  :host-context(.sp-light) :is(.danger,article .line button:last-child){color:#9a2727;background:#ffebea}
+ .expenses{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:clamp(12px,2vw,32px);max-width:1260px;margin:12px auto;align-items:start}
+ .expenses>form{margin:0;width:100%;max-width:none}
+ .fixed{border:1px solid #a2ddd936;background:linear-gradient(145deg,#91ffeb0e,#071b1b21);border-radius:18px;padding:16px;box-shadow:inset 0 1px #ffffff12}
+ .fixed header,.fixed .item,.fixed .actions{display:flex;align-items:center;gap:10px;justify-content:space-between}
+ .fixed header{margin-bottom:10px;flex-wrap:wrap}
+ .fixed h3,.fixed strong,.fixed form{margin:0}
+ .fixed strong{font-size:19px;font-variant-numeric:tabular-nums}
+ .fixed small{display:block;opacity:.8;font-size:12px;overflow-wrap:anywhere}
+ .fixed button{min-height:32px;padding:5px 10px;font-size:13px}
+ .fixed .list{max-height:clamp(270px,calc(100dvh - 365px),620px);overflow:auto;scrollbar-width:thin}
+ .fixed .item{border-top:1px solid #88aca538;padding:11px 0;gap:8px}
+ .fixed .item div{flex:1;overflow-wrap:anywhere}
+ .fixed .item b{font-weight:600;font-size:14px}
+ .fixed .item span{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+ .fixed .item button{background:transparent;border-color:transparent;padding:4px;font-size:20px}
+ .fixed .item button:hover{border-color:#48e8c0}
+ .fixed .actions{margin-top:12px;justify-content:flex-end}
+ .fixed .danger{margin-right:auto;color:#ff9b94}
+ .fixed .primary{width:auto;margin:0;padding-inline:20px}
+ .fixed input,.fixed select{width:100%;min-height:36px;font-size:14px}
+ @media(max-width:768px){.expenses{display:block;margin:0}.fixed{display:none}.expenses>form{margin:12px auto;max-width:580px}}
+ @media(min-width:769px) and (max-width:1000px){.expenses{grid-template-columns:1fr 1fr;gap:10px}.fixed{padding:10px}.expenses form>label,.expenses .pair{grid-template-columns:4.4em 1fr;font-size:13px}}
  </style><nav></nav><p role="status"></p><main></main><footer></footer>`
  const get=s=>root.querySelector(s)
  const message=get('p'),main=get('main')
@@ -103,7 +125,7 @@ export async function openLedger(panel,credential){
   })
   if(!response.ok)throw Error(({
    403:'동기화 인증을 다시 확인해 주세요.',
-   409:'다른 기기에서 원장이 변경됐습니다. 다시 열어 내역을 확인해 주세요.',
+   409:'다른 기기에서 변경됐습니다. 다시 열어 내역을 확인해 주세요.',
    413:'저장 용량 제한을 초과했습니다.',
    422:'입력 항목이나 백업 파일의 무결성을 확인해 주세요.'
   })[response.status]||'금융 서버에 연결할 수 없습니다.')
@@ -269,6 +291,103 @@ export async function openLedger(panel,credential){
   row.append(label,node('b',won(x.amount)),more,actions)
   return row
  }
+ function fixedCard(card){
+  let current
+  async function load(){
+   card.replaceChildren(node('small','고정비 불러오는 중…'))
+   try{
+    current=await request('fixedRead')
+    list()
+   }catch{
+    card.replaceChildren(node('p','고정비를 불러오지 못했습니다.'),button('다시 시도',load))
+   }
+  }
+  function list(){
+   const head=node('header',''),title=node('div',''),rows=node('div','')
+   const total=current.data.reduce((sum,x)=>sum+(x.amount??0),0)
+   title.append(node('h3','고정비'),node('strong','월 '+won(total)))
+   head.append(title,button('＋ 추가',()=>edit()))
+   rows.className='list'
+   for(const [index,x] of current.data.entries()){
+    const row=node('div',''),info=node('div','')
+    row.className='item'
+    const day=x.day==='last'?'매월 말일':x.day?'매월 '+x.day+'일':'일자 미정'
+    info.append(node('b',x.name),node('small',[day,x.memo].filter(Boolean).join(' · ')))
+    if(x.start||x.end)info.append(node('small',[x.start&&'가입 '+x.start,x.end&&'만기 '+x.end].filter(Boolean).join(' · ')))
+    const more=button('⋮',()=>edit(index))
+    more.setAttribute('aria-label',x.name+' 수정 및 삭제')
+    row.append(info,node('span',x.amount===null?'미정':won(x.amount)),more)
+    rows.append(row)
+   }
+   if(!current.data.length)rows.append(node('p','등록한 고정비가 없습니다.'))
+   card.replaceChildren(head,node('small','미정 금액 제외 · 지출 내역에 자동 등록되지 않습니다.'),rows)
+  }
+  function edit(index){
+   const old=current.data[index]
+   const form=node('form','')
+   form.innerHTML=`<label>항목<input name="bill" maxlength="80" required></label>
+    <label>월 금액<input name="cost" inputmode="numeric" placeholder="미정이면 비워두세요"></label>
+    <label>결제일<select name="day"><option value="">미정</option><option value="last">매월 말일</option></select></label>
+    <label>가입일<input type="date" name="start"></label>
+    <label>만기일<input type="date" name="end"></label>
+    <label>메모<input name="memo" maxlength="240" placeholder="결제 방식, 상세 내역 등"></label>`
+   const fields=form.elements
+   for(let i=1;i<=31;i++)fields.day.add(new Option('매월 '+i+'일',String(i)))
+   if(old){
+    fields.bill.value=old.name
+    fields.cost.value=old.amount??''
+    for(const key of ['day','start','end','memo'])fields[key].value=old[key]
+   }
+   const actions=node('div',''),error=node('p','')
+   error.setAttribute('role','alert')
+   actions.className='actions'
+   async function save(data){
+    if(form.inert)return
+    form.inert=true
+    error.textContent='저장 중…'
+    try{
+     current=await request('fixedSave',{revision:current.revision,data})
+     list()
+    }catch(e){error.textContent=e.message}
+    finally{form.inert=false}
+   }
+   if(old){
+    const remove=button('삭제',()=>{
+     if(confirm(old.name+' 항목을 고정비에서 삭제할까요?'))save(current.data.filter((_,i)=>i!==index))
+    })
+    remove.className='danger'
+    actions.append(remove)
+   }
+   const submit=node('button','저장')
+   submit.className='primary'
+   actions.append(button('취소',list),submit)
+   form.append(error,actions)
+   form.onsubmit=e=>{
+    e.preventDefault()
+    const name=fields.bill.value.trim(),raw=fields.cost.value.trim()
+    if(!name)return error.textContent='항목 이름을 입력해 주세요.'
+    if(raw&&!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(raw))return error.textContent='금액은 원 단위 숫자로 입력해 주세요.'
+    const amount=raw?Number(raw.replaceAll(',','')):null
+    if(amount>999999999999)return error.textContent='금액을 확인해 주세요.'
+    const start=fields.start.value,end=fields.end.value
+    if(start&&end&&end<start)return error.textContent='만기일을 확인해 주세요.'
+    const data=current.data.slice()
+    data[index??data.length]={name,amount,day:fields.day.value,start,end,memo:fields.memo.value.trim()}
+    save(data)
+   }
+   card.replaceChildren(node('h3',old?'고정비 수정':'고정비 추가'),form)
+   fields.bill.focus()
+  }
+  const desktop=matchMedia('(min-width:769px)')
+  if(desktop.matches)load()
+  else{
+   const observer=new ResizeObserver(()=>{
+    if(!card.isConnected)observer.disconnect()
+    else if(desktop.matches){observer.disconnect();load()}
+   })
+   observer.observe(card)
+  }
+ }
  function render(editIndex=null){
   main.replaceChildren()
   get('footer').replaceChildren()
@@ -362,7 +481,15 @@ export async function openLedger(panel,credential){
      return '저장했습니다.'
     })
    }
-   main.append(form)
+   if(editing)main.append(form)
+   else{
+    const layout=node('div',''),card=node('section','')
+    layout.className='expenses'
+    card.className='fixed'
+    layout.append(form,card)
+    main.append(layout)
+    fixedCard(card)
+   }
   }else{
    const rows=entries.map((entry,index)=>({...entry,index}))
     .filter(x=>x.date.startsWith(view===1?month:year))

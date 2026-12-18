@@ -50,7 +50,27 @@ assert.equal((await call({action:'edit',revision:3,index:1,entry:{...sample,amou
 assert(isDeepStrictEqual((await read()).data.entries,[changed,...before.slice(1)]))
 assert.equal((await call({action:'delete',revision:3,index:0})).status,200)
 assert(isDeepStrictEqual((await read()).data.entries,before.slice(1)))
+const ledgerKey=env.FINANCE_KEY
 env.FINANCE_KEY=crypto.randomUUID()
 assert.equal((await call({action:'read'})).status,503)
-db.close()
 console.log('Finance authorization, backup integrity, exact read-back and concurrent write checks passed.')
+
+db.exec(readFileSync(new URL('./fixed-schema.sql',import.meta.url),'utf8'))
+env.FIXED_KEY=crypto.randomUUID()
+env.FINANCE_KEY=ledgerKey
+const original=await read()
+const cost={name:'test',day:'last',amount:null,memo:'',start:'',end:''}
+const fixed=(revision,data)=>call({action:'fixedSave',revision,data})
+const costs=async()=>await (await call({action:'fixedRead'})).json()
+assert.equal((await call({action:'fixedRead'},'wrong')).status,403)
+assert.equal((await fixed(0,[{...cost,day:'32'}])).status,422)
+assert.equal((await fixed(0,[cost])).status,200)
+assert.deepEqual((await costs()).data,[cost])
+assert.equal((await fixed(1,[{...cost,amount:500}])).status,200)
+assert.equal((await fixed(1,[])).status,409)
+assert.equal((await costs()).data[0].amount,500)
+assert.equal((await fixed(2,[])).status,200)
+assert.deepEqual((await costs()).data,[])
+assert.deepEqual(await read(),original)
+console.log('Independent fixed costs, validation, conflict and deletion checks passed.')
+db.close()

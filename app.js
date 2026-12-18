@@ -1528,7 +1528,7 @@ function openFinance(direct=false){
   const mount=document.createElement('div')
   container.replaceChildren(mount)
   try{
-   const {openLedger}=await import('./finance.mjs?v=6')
+   const {openLedger}=await import('./finance.mjs?v=5a91315')
    if(mount.isConnected)await openLedger(mount,()=>syncOrigin===officialSyncOrigin?syncSecret:'')
   }catch{container.textContent='금융 화면을 불러올 수 없습니다.'}
  }

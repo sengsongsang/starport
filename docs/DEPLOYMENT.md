@@ -34,3 +34,7 @@ node cloudflare/sync-check.mjs
 ## 작곡 동기화
 
 공식 Google Worker의 기존 DB에 cloudflare/music-schema.sql을 한 번 적용한다. 기존 Drive 연결의 음원 읽기와 업로드에는 drive.readonly 및 drive.file 재승인이 필요하다. 업로드는 Worker를 통해 Drive에 전달된다. 운영 음원을 사용하지 않는 저장 충돌 및 모의 Drive 테스트는 node cloudflare/sync-check.mjs에 포함돼 있다.
+
+## PC 가계부 고정비
+
+전용 금융 Worker의 FINANCE 바인딩에만 fixed-schema.sql을 적용한다. 기존 FINANCE_KEY와 별개로 FIXED_KEY 비밀 바인딩을 유지한다. 두 키 모두 변경하면 해당 자료를 해독할 수 없다. 초기값은 공개 파일에 두지 않는다. 로컬 검사는 node cloudflare/finance-check.mjs로 실행한다.
