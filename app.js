@@ -1156,8 +1156,7 @@ btn('#calendar',()=>{
   node.replaceChildren()
   for(const item of items){
    const row=feedNode('div','','sp-cal-event')
-   const label=calTypes[item.kind]+(item.source===calTypes[item.kind]?'':' · '+item.source)
-   row.append(feedNode('b',node===tip?item.hours:label+' · '+item.when,'cal-'+item.kind),document.createTextNode(item.title))
+   row.append(feedNode('b',node===tip?item.hours:item.when,'cal-'+item.kind),document.createTextNode(item.title))
    node.append(row)
   }
  }
@@ -1266,7 +1265,7 @@ btn('#calendar',()=>{
      const hours=task?'마감':event.start.date?'종일':time(start)+(end>start?' – '+time(end):'')
      const kind=event.eventType==='birthday'?'birthday':source.kind
      all.push({start,end:end>start?end:new Date(+start+1),hours,when:date(start)+range+' · '+hours,
-      kind,source:source.label,title:(task?event.title:event.summary)||'제목 없음'})
+      kind,title:(task?event.title:event.summary)||'제목 없음'})
     }
    }catch(error){
     if(task){
