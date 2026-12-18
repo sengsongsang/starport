@@ -1493,6 +1493,19 @@ function musicService(){
   }
  }
 }
+async function openChorder(){
+ show('작곡 · CHORDER',true)
+ const host=feedNode('div','','sp-chorder')
+ panel.append(host)
+ const controller=new AbortController()
+ dlg.addEventListener('sp-leave',()=>controller.abort(),{once:true})
+ try{
+  const {mountChorder}=await import('./chorder.mjs?v=116dd14')
+  if(!controller.signal.aborted)await mountChorder(host,controller.signal,{record,seal,openRecord,service:musicService()})
+ }catch{
+  host.replaceWith(feedNode('p','CHORDER를 열지 못했습니다. 저장소와 연결 상태를 확인하세요.'))
+ }
+}
 async function openMusic(){
  show('작곡 · 메모',true)
  const host=feedNode('div','','songbook')
@@ -1884,9 +1897,8 @@ function installWorkDashboard(){
  const musicItems=feedNode('div','','sp-music-items')
  const notes=createButton('메모',openMusic)
  notes.className='sp-route'
- const chorder=createButton('CHORDER',()=>{})
- chorder.disabled=true
- chorder.title='준비 중'
+ const chorder=createButton('CHORDER',openChorder)
+ chorder.className='sp-route'
  musicItems.append(notes,chorder)
  musicMenu.append(musicItems)
  const finance=createButton('↗　금융',()=>openFinance())

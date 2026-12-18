@@ -72,16 +72,17 @@ function creation(action,data) {
     ...(data.weekly?{recurrence:['RRULE:FREQ=WEEKLY']}:{})}
 }
 // Single-owner encrypted catalog. The server never receives the unlock key.
-async function songs(db,action,data,reply){
-  if(action==='songList'){
-    return reply(await db.prepare('SELECT revision,ciphertext FROM song_catalog WHERE id=1').first()||{revision:0})
+async function catalog(db,action,data,reply){
+  const table=action.startsWith('chorder')?'chorder_catalog':'song_catalog'
+  if(action.endsWith('List')){
+    return reply(await db.prepare(`SELECT revision,ciphertext FROM ${table} WHERE id=1`).first()||{revision:0})
   }
   const {revision,ciphertext}=data||{}
   if(!Number.isSafeInteger(revision)||revision<0||typeof ciphertext!=='string'||ciphertext.length<40||
     ciphertext.length>1500000||!/^[A-Za-z0-9+/]+={0,2}$/.test(ciphertext))return reply({},400)
   const changed=revision===0
-    ?await db.prepare('INSERT OR IGNORE INTO song_catalog VALUES(1,1,?) RETURNING revision').bind(ciphertext).first()
-    :await db.prepare('UPDATE song_catalog SET revision=revision+1,ciphertext=? WHERE id=1 AND revision=? RETURNING revision').bind(ciphertext,revision).first()
+    ?await db.prepare(`INSERT OR IGNORE INTO ${table} VALUES(1,1,?) RETURNING revision`).bind(ciphertext).first()
+    :await db.prepare(`UPDATE ${table} SET revision=revision+1,ciphertext=? WHERE id=1 AND revision=? RETURNING revision`).bind(ciphertext,revision).first()
   return changed?reply(changed):reply({},409)
 }
 async function audioFile(request,action,id,auth,headers,reply){
@@ -239,7 +240,7 @@ export default {
       const {action, slot, email, includeSaved, service, target, data, id, expires, opening, login} = upload
         ?{action:'songUpload',service:3,email:decodeURIComponent(request.headers.get('X-Drive-Account')||'')}
         :await request.json()
-      if(action==='songList'||action==='songSave')return await songs(env.DB,action,data,reply)
+      if(['songList','songSave','chorderList','chorderSave'].includes(action))return await catalog(env.DB,action,data,reply)
       const audio=action==='songAudio'||upload
       if(audio&&(service!==3||typeof email!=='string'||!email))return reply({},400)
       if (action === 'security') return reply(await overview(env.DB,device))

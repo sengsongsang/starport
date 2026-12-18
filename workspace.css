@@ -782,3 +782,7 @@ body aside.starport-sidebar #sp-music-menu button:disabled{
  .sp-menu-motion #sp-music-menu{transition:grid-template-rows .21s cubic-bezier(.2,.75,.25,1),opacity .16s ease}
  .sp-menu-motion #sp-music-toggle::after{transition:transform .2s ease}
 }
+
+body main dialog.sp-page #panel:has(.sp-chorder){padding:0!important;overflow:hidden;scrollbar-gutter:auto;min-height:0}
+body main dialog.sp-page #panel>.sp-chorder{height:100%;width:100%;min-height:0}
+body:has(dialog[open] .sp-chorder) :is(#sp-prompt,#sp-actions){display:none!important}
