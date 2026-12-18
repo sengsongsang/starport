@@ -708,6 +708,7 @@ function clearGoogle(part='all'){
  summaryGoogle()
 }
 function summaryGoogle(){
+ $('.sp-today')?.dispatchEvent(new Event('account'))
  const destinations=['https://mail.google.com/mail/','https://drive.google.com/drive/','https://calendar.google.com/calendar/r']
  googleSlots.forEach((slot,n)=>{
   const row=$('#google-'+slot)
@@ -1028,6 +1029,7 @@ async function scheduleCommand(task,text,draft){
    if(q.value===draft){q.value='';resizeQuery()}
    form.remove()
    note.textContent=title+' · 등록 완료'
+   $('.sp-today')?.dispatchEvent(new Event('refresh'))
    box.append(feedButton(task?'할 일 보기':'캘린더 보기',()=>task?scheduleCommand(true,'할 일 목록',''):$('#calendar').click()))
   }catch(error){fail(error);save.disabled=false}
  }
@@ -1119,7 +1121,112 @@ async function mailPanel(only=false){
  btn('#saveMail',()=>persist({['mail'+n]:values(fields),lastMail:n}))
  btn('#compose',()=>{const f=values(fields);window.open('https://mail.google.com/mail/?view=cm&fs=1&'+new URLSearchParams({...(accounts[0]?{authuser:accounts[0]}:{}),su:f.prefix,body:[f.bodyText,f.signature].filter(Boolean).join('\n\n')}),'_blank','noopener,noreferrer')})
 }
-btn('#calendar',()=>{
+async function calendarRange(first,after,current){
+ const time=d=>d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})
+ const date=d=>(d.getMonth()+1)+'월 '+d.getDate()+'일'
+ const parse=v=>new Date(v?.dateTime||v?.date+'T00:00:00')
+ const failed=new Set(),taskIssues=new Set(),all=[]
+ const dates={timeMin:first.toISOString(),timeMax:after.toISOString(),singleEvents:true,orderBy:'startTime',maxResults:250,fields:'items(summary,start,end,eventType),nextPageToken'}
+ const tasks={dueMin:localDay(first)+'T00:00:00.000Z',dueMax:localDay(after)+'T00:00:00.000Z',showAssigned:true,showCompleted:false,maxResults:100,fields:'items(title,due,status),nextPageToken'}
+ let taskLists=0,taskErrors=0
+ async function load(source){
+  const task=source.kind==='task'
+  try{
+   const rows=await calendarPages(source.url,task?tasks:dates,current)
+   if(task)taskLists++
+   for(const event of rows){
+    if(task&&(!event.due||event.status==='completed'))continue
+    const start=task?parse({date:event.due.slice(0,10)}):parse(event.start)
+    const end=task?new Date(start.getFullYear(),start.getMonth(),start.getDate()+1):parse(event.end)
+    if(!Number.isFinite(+start)||start>=after||(task?start<first:end<=first))continue
+    const last=new Date(end-1)
+    const range=last>start&&last.toDateString()!==start.toDateString()?' – '+date(last):''
+    const hours=task?'마감':event.start.date?'종일':time(start)+(end>start?' – '+time(end):'')
+    const kind=event.eventType==='birthday'?'birthday':source.kind
+    all.push({start,end:end>start?end:new Date(+start+1),hours,when:date(start)+range+' · '+hours,
+     kind,title:(task?event.title:event.summary)||'제목 없음'})
+   }
+  }catch(error){
+   if(task){
+    taskErrors++
+    if(error.taskHint)taskIssues.add(error.taskHint)
+   }
+   failed.add(source.label)
+  }
+ }
+ const extras=calendarSources(current,failed,taskIssues)
+ await load({kind:'event',label:'기본 캘린더',url:calRoot})
+ const queue=await extras
+ async function next(){
+  while(current()&&queue.length)await load(queue.shift())
+ }
+ await Promise.all([next(),next(),next()])
+ return {all,failed,taskIssues,taskLists,taskErrors}
+}
+function openGoogleCalendar(){
+ side.classList.remove('open')
+ const url=new URL('https://calendar.google.com/calendar/r')
+ if(accounts[2])url.searchParams.set('authuser',accounts[2])
+ window.open(url.href,'_blank','noopener,noreferrer')
+}
+btn('#calendar',openGoogleCalendar)
+$('#calendar').title='Google Calendar 새 탭에서 열기'
+
+function installToday(dashboard){
+ const card=feedNode('button','','sp-today')
+ card.type='button'
+ card.title='Google Calendar 새 탭에서 열기'
+ card.onclick=openGoogleCalendar
+ const heading=feedNode('strong','오늘 일정 · 할 일 ↗','')
+ const body=feedNode('span','','sp-today-items')
+ card.append(heading,body)
+ dashboard.append(card)
+ let generation=0,last='',day=''
+ async function refresh(force=false){
+  const first=new Date()
+  first.setHours(0,0,0,0)
+  day=localDay(first)
+  const account=accounts[2]
+  const stamp=day+'|'+account+'|'+attempts[2]
+  if(!tokens[4]||dashboard.hidden){
+   generation++
+   last=''
+   body.textContent='Calendar를 연결하면 오늘 일정과 할 일이 표시돼요.'
+   return
+  }
+  if(!force&&stamp===last)return
+  last=stamp
+  const id=++generation
+  const current=()=>generation===id&&account===accounts[2]&&!!tokens[4]&&!dashboard.hidden
+  const after=new Date(first)
+  after.setDate(after.getDate()+1)
+  body.textContent='오늘 일정 확인 중…'
+  const {all,failed}=await calendarRange(first,after,current)
+  if(!current())return
+  const events=all.filter(x=>x.kind!=='task').sort((a,b)=>a.start-b.start)
+  const tasks=all.filter(x=>x.kind==='task')
+  body.replaceChildren()
+  for(const [name,items] of [['일정',events],['할 일',tasks]]){
+   const group=feedNode('span','','sp-today-group')
+   group.append(feedNode('b',name+' '+items.length,''))
+   for(const item of items.slice(0,2)){
+    const line=feedNode('span',(item.kind==='task'?'□ ':item.hours+'  ')+item.title,'')
+    line.title=line.textContent
+    group.append(line)
+   }
+   if(!items.length)group.append(feedNode('span',failed.size?'조회 결과 없음':'없음',''))
+   body.append(group)
+  }
+  if(failed.size)body.append(feedNode('small','일부 조회 실패 · Google Calendar에서 확인',''))
+ }
+ card.addEventListener('refresh',()=>refresh(true))
+ card.addEventListener('account',()=>refresh())
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)})
+ setInterval(()=>{if(!document.hidden&&day!==localDay(new Date()))refresh()},60000)
+ return refresh
+}
+
+function openInternalCalendar(){
  show('캘린더',true)
  const month=new Date()
  month.setDate(1)
@@ -1149,9 +1256,7 @@ btn('#calendar',()=>{
  }
  slider.onchange=()=>localStorage.setItem('sp-calendar-transparency',slider.value)
  slider.oninput()
- const time=d=>d.toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})
  const date=d=>(d.getMonth()+1)+'월 '+d.getDate()+'일'
- const parse=v=>new Date(v?.dateTime||v?.date+'T00:00:00')
  function list(node,items){
   node.replaceChildren()
   for(const item of items){
@@ -1246,35 +1351,8 @@ btn('#calendar',()=>{
    else connectInTab(2,input,start,$('#calStatus'))
   }
   const first=new Date(y,m,1),after=new Date(y,m+1,1)
-  const failed=new Set(),taskIssues=new Set(),all=[]
-  const dates={timeMin:first.toISOString(),timeMax:after.toISOString(),singleEvents:true,orderBy:'startTime',maxResults:250,fields:'items(summary,start,end,eventType),nextPageToken'}
-  const tasks={dueMin:localDay(first)+'T00:00:00.000Z',dueMax:localDay(after)+'T00:00:00.000Z',showAssigned:true,showCompleted:false,maxResults:100,fields:'items(title,due,status),nextPageToken'}
-  let taskLists=0,taskErrors=0
-  async function load(source){
-   const task=source.kind==='task'
-   try{
-    const rows=await calendarPages(source.url,task?tasks:dates,current)
-    if(task)taskLists++
-    for(const event of rows){
-     if(task&&(!event.due||event.status==='completed'))continue
-     const start=task?parse({date:event.due.slice(0,10)}):parse(event.start)
-     const end=task?new Date(y,m,start.getDate()+1):parse(event.end)
-     if(!Number.isFinite(+start)||start>=after||(task?start<first:end<=first))continue
-     const last=new Date(end-1)
-     const range=last>start&&last.toDateString()!==start.toDateString()?' – '+date(last):''
-     const hours=task?'마감':event.start.date?'종일':time(start)+(end>start?' – '+time(end):'')
-     const kind=event.eventType==='birthday'?'birthday':source.kind
-     all.push({start,end:end>start?end:new Date(+start+1),hours,when:date(start)+range+' · '+hours,
-      kind,title:(task?event.title:event.summary)||'제목 없음'})
-    }
-   }catch(error){
-    if(task){
-     taskErrors++
-     if(error.taskHint)taskIssues.add(error.taskHint)
-    }
-    failed.add(source.label)
-   }
-  }
+  const {all,failed,taskIssues,taskLists,taskErrors}=await calendarRange(first,after,current)
+  if(!current())return
   function paint(){
    hide()
    items.length=0
@@ -1315,16 +1393,6 @@ btn('#calendar',()=>{
    b.setAttribute('aria-pressed',String(enabled.has(kind)))
    paint()
   }
-  const extras=calendarSources(current,failed,taskIssues)
-  await load({kind:'event',label:'기본 캘린더',url:calRoot})
-  if(!current())return
-  paint()
-  const queue=await extras
-  async function next(){
-   while(current()&&queue.length)await load(queue.shift())
-  }
-  await Promise.all([next(),next(),next()])
-  if(!current())return
   message=failed.size?'표시할 항목이 없습니다. 일부 조회 실패':''
   summaryGoogle()
   const count=all.filter(item=>item.kind==='task').length
@@ -1343,7 +1411,7 @@ btn('#calendar',()=>{
  btn('#next',()=>{month.setMonth(month.getMonth()+1);render()})
  btn('#today',()=>{const now=new Date();month.setFullYear(now.getFullYear(),now.getMonth(),1);render()})
  render()
-})
+}
 async function archiveFile(file){
  const info=encode.encode(JSON.stringify({name:file.name,type:file.type}))
  await record('put',await seal(await new Blob([info,'\n',file]).arrayBuffer()),'file-'+Date.now()+'-'+crypto.randomUUID())
@@ -1834,6 +1902,7 @@ function installWorkDashboard(){
  }
  grid.prepend(createClock())
  dashboard.append(heading,grid)
+ const refreshToday=installToday(dashboard)
  roomsSection.before(dashboard)
  let modeActive=false
  const toggle=createButton('대시보드 모드',()=>setMode(!modeActive))
@@ -1875,6 +1944,7 @@ function installWorkDashboard(){
   studio(active)
   toggle.setAttribute('aria-checked',String(active))
   dashboard.hidden=!active
+  refreshToday()
   roomsSection.classList.toggle('sp-office-hidden',active)
   document.body.classList.toggle('starport-glass',active||Boolean(wallpaperUrl))
   fitDashboard()
@@ -2300,7 +2370,7 @@ function installWorkspace(rooms,footer,toggle,createButton){
  side.addEventListener('click',event=>{
   if(event.target.closest('button[data-i]')&&dlg.matches('.sp-page[open]'))home.onclick()
  },true)
- const links=[home,$('#historyBtn'),$('#people'),$('#calendar'),...side.querySelectorAll('.sp-route'),$('#archive'),security]
+ const links=[home,$('#historyBtn'),$('#people'),...side.querySelectorAll('.sp-route'),$('#archive'),security]
  // Snapshot individual cards so old content can fade without retaining duplicate inputs.
  let transition,revision=0
  const motion=document.createElement('style')
