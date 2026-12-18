@@ -486,6 +486,14 @@ if(endpoint!==url||password!==$('#pass').value){status(0,false);status(1,false)}
 btn('#reset',async()=>{await forgetDevice();verified.forEach((_,i)=>status(i,false));clearGoogle();syncSecret='';endpoint=password=q.value='';log=[];select(current);dlg.close()})
 })
 if(location.protocol==='https:'){let g=document.createElement('script');g.src='https://accounts.google.com/gsi/client';document.head.append(g)}
+async function taskFailure(response){
+ const body=await response.json().catch(()=>null)
+ const reason=body?.error?.details?.find(d=>d.reason)?.reason||body?.error?.errors?.[0]?.reason
+ const hint=['SERVICE_DISABLED','accessNotConfigured'].includes(reason)?'Google Tasks API 사용 설정 필요':
+  ['ACCESS_TOKEN_SCOPE_INSUFFICIENT','insufficientPermissions'].includes(reason)||response.status===401?'Calendar 계정에서 Google 권한 다시 승인 필요':
+  '할 일 조회 실패 ('+response.status+')'
+ return Object.assign(Error(hint),{status:response.status,taskHint:hint})
+}
 async function read(url,i,optional=false){
 if(tokens[i]==='server'){
  const email=accounts[i-2],version=attempts[i-2]
@@ -500,6 +508,7 @@ const token=tokens[i]
 let r=await fetch(url,{headers:{Authorization:'Bearer '+token}})
 if(tokens[i]!==token)throw Error('계정이 변경됐습니다.')
 if(!optional)status(i,r.ok&&!!tokens[i]);if(r.status===401){tabAccounts[i-2].delete(accounts[i-2]);clearGoogle(googleSlots[i-2])}
+if(!r.ok&&url.startsWith(tasksBase+'/'))throw await taskFailure(r)
 if(!r.ok)throw Error('Google 조회 실패 · 권한 및 API 설정을 확인하세요 ('+r.status+')')
 return r.json()}
 $('form').onsubmit=async e=>{
@@ -1037,9 +1046,13 @@ async function calendarPages(url,options,current){
  }
  return items
 }
-async function calendarSources(current,failed){
+async function calendarSources(current,failed,taskIssues){
  const load=(url,fields,label)=>calendarPages(url,{fields:'items('+fields+'),nextPageToken',maxResults:100},current)
-  .catch(()=>{failed.add(label);return []})
+  .catch(error=>{
+   failed.add(label)
+   if(url.startsWith(tasksBase+'/'))taskIssues.add(error.taskHint||'할 일 목록 조회 실패')
+   return []
+  })
  const [calendars,lists]=await Promise.all([
   load(calendarBase+'/users/me/calendarList','id,summary,summaryOverride,primary,accessRole','캘린더 목록'),
   load(tasksBase+'/users/@me/lists','id,title','할 일 목록')
@@ -1051,7 +1064,7 @@ async function calendarSources(current,failed){
   sources.push({kind,label:c.summaryOverride||c.summary||calTypes[kind],url:calendarBase+'/calendars/'+encodeURIComponent(c.id)+'/events'})
  }
  for(const l of lists){
-  sources.push({kind:'task',label:l.title||'할 일',url:tasksBase+'/lists/'+encodeURIComponent(l.id)+'/tasks'})
+  sources.push({kind:'task',label:l.title||'할 일',url:tasksBase+'/lists/'+encodeURIComponent(l.id).replaceAll('%3D','=')+'/tasks'})
  }
  if(!lists.length)sources.push({kind:'task',label:'기본 할 일',url:taskRoot})
  return sources
@@ -1112,7 +1125,7 @@ btn('#calendar',()=>{
  month.setDate(1)
  panel.innerHTML=`<div class="sp-calendar"><div>
  <div class="sp-cal-tools"><button id="prev" aria-label="이전 달">‹</button><output id="month"></output><button id="next" aria-label="다음 달">›</button><input id="glassLevel" aria-label="달력 투명도" type="range" min="0" max="90" value="62"><button id="today">오늘</button></div>
- <div class="sp-filters" aria-label="달력 필터"></div><div class="sp-month-grid"></div></div>
+ <div class="sp-filters" aria-label="달력 필터"></div><small id="taskReport" role="status"></small><div class="sp-month-grid"></div></div>
  <div class="sp-cal-events month-view"><div class="sp-cal-tools"><strong></strong><button id="allDates">닫기</button></div>
  <div id="agenda" aria-live="polite"></div><p id="calNotice" role="status"></p>${calButtons}<small>구독 캘린더 및 마감일이 있는 미완료 할 일 · 기기 시간 기준</small></div>
  <div class="sp-cal-tip" popover="manual" hidden></div></div>`
@@ -1126,6 +1139,7 @@ btn('#calendar',()=>{
   b.setAttribute('aria-pressed','true')
   filters.append(b)
  }
+ const report=$('#taskReport')
  const slider=$('#glassLevel')
  slider.value=localStorage.getItem('sp-calendar-transparency')||'62'
  slider.oninput=()=>{
@@ -1220,6 +1234,7 @@ btn('#calendar',()=>{
   $('#authCal').textContent='캘린더 연결'
   filters.onclick=null
   notice.textContent=''
+  report.textContent=tokens[4]?'할 일 조회 중…':'Calendar 계정을 연결해 주세요.'
   if(!tokens[4])return
   const start=$('#authCal')
   start.textContent='Google 권한 다시 승인'
@@ -1232,13 +1247,15 @@ btn('#calendar',()=>{
    else connectInTab(2,input,start,$('#calStatus'))
   }
   const first=new Date(y,m,1),after=new Date(y,m+1,1)
-  const failed=new Set(),all=[]
+  const failed=new Set(),taskIssues=new Set(),all=[]
   const dates={timeMin:first.toISOString(),timeMax:after.toISOString(),singleEvents:true,orderBy:'startTime',maxResults:250,fields:'items(summary,start,end,eventType),nextPageToken'}
-  const tasks={dueMin:localDay(first)+'T00:00:00.000Z',dueMax:localDay(after)+'T00:00:00.000Z',showCompleted:false,maxResults:100,fields:'items(title,due,status),nextPageToken'}
+  const tasks={dueMin:localDay(first)+'T00:00:00.000Z',dueMax:localDay(after)+'T00:00:00.000Z',showAssigned:true,showCompleted:false,maxResults:100,fields:'items(title,due,status),nextPageToken'}
+  let taskLists=0,taskErrors=0
   async function load(source){
    const task=source.kind==='task'
    try{
     const rows=await calendarPages(source.url,task?tasks:dates,current)
+    if(task)taskLists++
     for(const event of rows){
      if(task&&(!event.due||event.status==='completed'))continue
      const start=task?parse({date:event.due.slice(0,10)}):parse(event.start)
@@ -1251,7 +1268,13 @@ btn('#calendar',()=>{
      all.push({start,end:end>start?end:new Date(+start+1),hours,when:date(start)+range+' · '+hours,
       kind,source:source.label,title:(task?event.title:event.summary)||'제목 없음'})
     }
-   }catch{failed.add(source.label)}
+   }catch(error){
+    if(task){
+     taskErrors++
+     if(error.taskHint)taskIssues.add(error.taskHint)
+    }
+    failed.add(source.label)
+   }
   }
   function paint(){
    hide()
@@ -1293,7 +1316,7 @@ btn('#calendar',()=>{
    b.setAttribute('aria-pressed',String(enabled.has(kind)))
    paint()
   }
-  const extras=calendarSources(current,failed)
+  const extras=calendarSources(current,failed,taskIssues)
   await load({kind:'event',label:'기본 캘린더',url:calRoot})
   if(!current())return
   paint()
@@ -1305,9 +1328,17 @@ btn('#calendar',()=>{
   if(!current())return
   message=failed.size?'표시할 항목이 없습니다. 일부 조회 실패':''
   summaryGoogle()
-  notice.textContent=failed.size?'조회 실패 · '+[...failed].join(', ')+' — Google 권한을 확인하세요.':''
+  const count=all.filter(item=>item.kind==='task').length
+  report.textContent=[taskLists?'목록 '+taskLists+'개 · 이번 달 미완료 할 일 '+count+'건':'할 일 목록을 읽지 못했습니다.',
+   taskErrors?'실패 '+taskErrors+'개':'',...taskIssues].filter(Boolean).join(' · ')
+  notice.textContent=failed.size?'조회 실패 · '+[...failed].join(', '):''
   paint()
  }
+ const refresh=()=>{
+  if(!document.hidden&&grid.isConnected&&tokens[4])render()
+ }
+ document.addEventListener('visibilitychange',refresh)
+ dlg.addEventListener('sp-leave',()=>document.removeEventListener('visibilitychange',refresh),{once:true})
  agenda.addEventListener('calendar-reset',render)
  btn('#prev',()=>{month.setMonth(month.getMonth()-1);render()})
  btn('#next',()=>{month.setMonth(month.getMonth()+1);render()})
@@ -1368,6 +1399,7 @@ async function googleSync(payload) {
   headers:{Authorization:'Bearer '+syncSecret,'Content-Type':'application/json'},
   body:JSON.stringify(payload)
  })
+ if(!response.ok&&payload.action==='read'&&payload.target?.startsWith(tasksBase+'/'))throw await taskFailure(response)
  if(!response.ok) throw Object.assign(new Error('Google 동기화 요청 실패 ('+response.status+')'),{status:response.status})
  return response.json()
 }
