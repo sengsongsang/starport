@@ -708,7 +708,6 @@ function clearGoogle(part='all'){
  summaryGoogle()
 }
 function summaryGoogle(){
- $('.sp-today')?.dispatchEvent(new Event('account'))
  const destinations=['https://mail.google.com/mail/','https://drive.google.com/drive/','https://calendar.google.com/calendar/r']
  googleSlots.forEach((slot,n)=>{
   const row=$('#google-'+slot)
@@ -1029,7 +1028,6 @@ async function scheduleCommand(task,text,draft){
    if(q.value===draft){q.value='';resizeQuery()}
    form.remove()
    note.textContent=title+' · 등록 완료'
-   $('.sp-today')?.dispatchEvent(new Event('refresh'))
    box.append(feedButton(task?'할 일 보기':'캘린더 보기',()=>task?scheduleCommand(true,'할 일 목록',''):$('#calendar').click()))
   }catch(error){fail(error);save.disabled=false}
  }
@@ -1171,62 +1169,6 @@ function openGoogleCalendar(){
 }
 btn('#calendar',openGoogleCalendar)
 $('#calendar').title='Google Calendar 새 탭에서 열기'
-
-function installToday(dashboard){
- const card=feedNode('button','','sp-today')
- card.type='button'
- card.hidden=true
- card.title='Google Calendar 새 탭에서 열기'
- card.onclick=openGoogleCalendar
- const heading=feedNode('strong','오늘 일정 · 할 일 ↗','')
- const body=feedNode('sp-text','','sp-today-items')
- card.append(heading,body)
- dashboard.append(card)
- let generation=0,last='',day=''
- async function refresh(force=false){
-  const first=new Date()
-  first.setHours(0,0,0,0)
-  day=localDay(first)
-  const account=accounts[2]
-  const stamp=day+'|'+account+'|'+attempts[2]
-  if(!tokens[4]||dashboard.hidden){
-   generation++
-   last=''
-   card.hidden=true
-   body.replaceChildren()
-   return
-  }
-  if(!force&&stamp===last)return
-  last=stamp
-  const id=++generation
-  const current=()=>generation===id&&account===accounts[2]&&!!tokens[4]&&!dashboard.hidden
-  const after=new Date(first)
-  after.setDate(after.getDate()+1)
-  card.hidden=true
-  body.replaceChildren()
-  const {all}=await calendarRange(first,after,current)
-  if(!current())return
-  const events=all.filter(x=>x.kind!=='task').sort((a,b)=>a.start-b.start)
-  const tasks=all.filter(x=>x.kind==='task')
-  for(const [name,items] of [['일정',events],['할 일',tasks]]){
-   if(!items.length)continue
-   const group=feedNode('sp-text','','sp-today-group')
-   group.append(feedNode('b',name+' '+items.length,''))
-   for(const item of items.slice(0,2)){
-    const line=feedNode('sp-text',(item.kind==='task'?'□ ':item.hours+'  ')+item.title,'')
-    line.title=line.textContent
-    group.append(line)
-   }
-   body.append(group)
-  }
-  card.hidden=!body.childElementCount
- }
- card.addEventListener('refresh',()=>refresh(true))
- card.addEventListener('account',()=>refresh())
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true)})
- setInterval(()=>{if(!document.hidden&&day!==localDay(new Date()))refresh()},60000)
- return refresh
-}
 
 function openInternalCalendar(){
  show('캘린더',true)
@@ -1486,7 +1428,7 @@ async function restoreGoogle(login=false) {
   tokens[n+2]='server'
  })
  summaryGoogle()
- await Promise.allSettled([verifyGoogle(2),verifyGoogle(3),tokens[4] && read(calRoot+'?maxResults=1',4)])
+ await Promise.allSettled([verifyGoogle(2),verifyGoogle(3),tokens[4] && read(calRoot+'?maxResults=1&fields=kind',4)])
  if(generation===syncGeneration){
   summaryGoogle()
   if($('#unread'))stats()
@@ -1904,7 +1846,6 @@ function installWorkDashboard(){
  }
  grid.prepend(createClock())
  dashboard.append(heading,grid)
- const refreshToday=installToday(dashboard)
  roomsSection.before(dashboard)
  let modeActive=false
  const toggle=createButton('대시보드 모드',()=>setMode(!modeActive))
@@ -1946,7 +1887,6 @@ function installWorkDashboard(){
   studio(active)
   toggle.setAttribute('aria-checked',String(active))
   dashboard.hidden=!active
-  refreshToday()
   roomsSection.classList.toggle('sp-office-hidden',active)
   document.body.classList.toggle('starport-glass',active||Boolean(wallpaperUrl))
   fitDashboard()
