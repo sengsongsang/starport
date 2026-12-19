@@ -787,6 +787,8 @@ body main dialog.sp-page #panel:has(.sp-chorder){padding:0!important;overflow:hi
 body main dialog.sp-page #panel>.sp-chorder{height:100%;width:100%;min-height:0}
 body:has(dialog[open] .sp-chorder) :is(#sp-prompt,#sp-actions){display:none!important}
 
+body.sp-on .sp-dashboard button.sp-today[hidden]{display:none!important}
+body.sp-on .sp-dashboard button.sp-today :is(sp-text,strong,b){position:static;inset:auto;transform:none;border:0;background:none;box-shadow:none;min-width:0;padding:0;margin:0;letter-spacing:normal}
 body.sp-on .sp-dashboard button.sp-today{
  display:flex;align-items:center;gap:18px;text-align:left;width:100%;height:auto;
  margin:var(--sp-gap) 0 0;padding:14px 18px;font:inherit;color:inherit;
@@ -796,9 +798,9 @@ body.sp-on .sp-dashboard button.sp-today{
 .sp-today strong,.sp-today-group b{color:var(--sp-accent);white-space:nowrap}
 .sp-today-items{display:grid;grid-template-columns:1fr 1fr;flex:1;min-width:0;gap:6px 14px;font-size:13px}
 .sp-today-group{display:grid;gap:3px;min-width:0}
-.sp-today-group span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.sp-today-items small{grid-column:1/-1}
+.sp-today-group sp-text{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.sp-today-group:only-child{grid-column:1/-1}
 @media(max-width:768px){
- body.sp-on .sp-dashboard button.sp-today{display:grid;gap:8px;margin-top:10px;padding:14px}
+ body.sp-on .sp-dashboard button.sp-today{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px;padding:14px}
  .sp-today-items{grid-template-columns:minmax(0,1fr)}
 }

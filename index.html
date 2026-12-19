@@ -1,6 +1,6 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>STARPORT · 잠금</title>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" href="./icons/starport-64.png"><link rel="apple-touch-icon" href="./icons/starport-180.png"><meta name="theme-color" content="#091416">
-<link rel="preload" href="./workspace.css?v=dde4c32" as="style"><link rel="preload" href="./app.js?v=15193c2" as="script">
+<link rel="preload" href="./workspace.css?v=0f888c9" as="style"><link rel="preload" href="./app.js?v=41e276d" as="script">
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#183d39,#091014 70%);color:#f3fbfa;font:15px system-ui,sans-serif}form{width:min(380px,92vw);padding:36px 28px 18px;text-align:center;border:1px solid #47615f;border-radius:22px;background:#142125;box-shadow:0 22px 70px #020a0c80}h1{font:900 23px Arial;letter-spacing:3px;margin:0 0 24px}b{color:#42eac0;font-size:31px}label{color:#c1d4d2}input,button{display:block;width:100%;border-radius:11px}input{background:#091416;color:white;text-align:center;font:26px monospace;letter-spacing:.45em;padding:15px 0 15px .45em;border:1px solid #41625f;margin:20px 0 14px;outline-color:#42eac0}button{background:#42eac0;color:#062720;font:bold 16px system-ui;padding:14px;border:none;cursor:pointer}button:disabled{opacity:.65}p{min-height:20px;color:#ffa9b7;font-size:14px}
 label{display:block;text-align:left;font-size:13px}input{margin:7px 0 18px;height:50px}#userId{font:17px system-ui;letter-spacing:.04em;padding:0 12px}button{display:grid;place-items:center;padding:12px}button:hover{background:#76f5d5}
@@ -93,7 +93,7 @@ field.value=''
 const appScript = /<script>\s*const \$=s=>document\.querySelector\(s\),btn=[\s\S]*?<\/script>/;
 // Keep the encrypted shell for layout. Load the theme before paint and initialize after parsing.
 page=page.replace(appScript,'')
-const assets='<link rel="stylesheet" href="./workspace.css?v=dde4c32"><script defer blocking="render" src="./app.js?v=15193c2"><\/script>'
+const assets='<link rel="stylesheet" href="./workspace.css?v=0f888c9"><script defer blocking="render" src="./app.js?v=41e276d"><\/script>'
 const head=assets+'<link rel="manifest" href="./manifest.webmanifest"><link rel="icon" type="image/png" href="./icons/starport-64.png"><link rel="apple-touch-icon" href="./icons/starport-180.png"><meta name="theme-color" content="#091416">'
 // Older office documents may omit the optional closing head tag.
 if(/<\/head>/i.test(page))page=page.replace(/<\/head>/i,head+'</head>')

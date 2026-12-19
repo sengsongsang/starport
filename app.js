@@ -1175,10 +1175,11 @@ $('#calendar').title='Google Calendar 새 탭에서 열기'
 function installToday(dashboard){
  const card=feedNode('button','','sp-today')
  card.type='button'
+ card.hidden=true
  card.title='Google Calendar 새 탭에서 열기'
  card.onclick=openGoogleCalendar
  const heading=feedNode('strong','오늘 일정 · 할 일 ↗','')
- const body=feedNode('span','','sp-today-items')
+ const body=feedNode('sp-text','','sp-today-items')
  card.append(heading,body)
  dashboard.append(card)
  let generation=0,last='',day=''
@@ -1191,7 +1192,8 @@ function installToday(dashboard){
   if(!tokens[4]||dashboard.hidden){
    generation++
    last=''
-   body.textContent='Calendar를 연결하면 오늘 일정과 할 일이 표시돼요.'
+   card.hidden=true
+   body.replaceChildren()
    return
   }
   if(!force&&stamp===last)return
@@ -1200,24 +1202,24 @@ function installToday(dashboard){
   const current=()=>generation===id&&account===accounts[2]&&!!tokens[4]&&!dashboard.hidden
   const after=new Date(first)
   after.setDate(after.getDate()+1)
-  body.textContent='오늘 일정 확인 중…'
-  const {all,failed}=await calendarRange(first,after,current)
+  card.hidden=true
+  body.replaceChildren()
+  const {all}=await calendarRange(first,after,current)
   if(!current())return
   const events=all.filter(x=>x.kind!=='task').sort((a,b)=>a.start-b.start)
   const tasks=all.filter(x=>x.kind==='task')
-  body.replaceChildren()
   for(const [name,items] of [['일정',events],['할 일',tasks]]){
-   const group=feedNode('span','','sp-today-group')
+   if(!items.length)continue
+   const group=feedNode('sp-text','','sp-today-group')
    group.append(feedNode('b',name+' '+items.length,''))
    for(const item of items.slice(0,2)){
-    const line=feedNode('span',(item.kind==='task'?'□ ':item.hours+'  ')+item.title,'')
+    const line=feedNode('sp-text',(item.kind==='task'?'□ ':item.hours+'  ')+item.title,'')
     line.title=line.textContent
     group.append(line)
    }
-   if(!items.length)group.append(feedNode('span',failed.size?'조회 결과 없음':'없음',''))
    body.append(group)
   }
-  if(failed.size)body.append(feedNode('small','일부 조회 실패 · Google Calendar에서 확인',''))
+  card.hidden=!body.childElementCount
  }
  card.addEventListener('refresh',()=>refresh(true))
  card.addEventListener('account',()=>refresh())
